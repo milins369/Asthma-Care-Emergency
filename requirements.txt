@@ -1,0 +1,6 @@
+boto3
+numpy
+sounddevice
+huggingface_hub
+sherpa-onnx
+piper-tts
