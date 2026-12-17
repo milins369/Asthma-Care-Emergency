@@ -459,10 +459,15 @@ def run_aerion_call(ticked_items_by_lang: Dict[str, List[str]]) -> Dict:
             tf.write(f"{key}: {answer_text}\n")
         tf.write("\n")
     print(f"[TEXT READY FOR AI]: {daily_txt}")
+    if UPLOAD_TO_S3:
+        s3_txt_key = f"{S3_PREFIX}/daily_texts/aerion_texts_{today_date}.txt"
+        try:
+            s3_txt_uri = _s3_put(s3_txt_key, daily_txt.read_bytes(), "text/plain; charset=utf-8")
+            print(f"[S3 AGGREGATED TEXT UPLOADED]: {s3_txt_uri}")
+        except Exception as exc:
+            print(f"[S3 TEXT WARNING]: Could not upload aggregated text ({exc})")
     # ------------------------------
     return record
-
-
 
 def setup() -> None:
     global MODEL_PATHS
@@ -470,11 +475,9 @@ def setup() -> None:
     MODEL_PATHS = ensure_models()
     print("[SETUP] Ready!\n", flush=True)
 
-
 if __name__ == "__main__":
     setup()
     run_aerion_call({
         "en": ["coughing", "wheezing", "shortness of breath"],
         "hi": ["खांसी", "घरघराहट", "सांस फूलना"],
     })
-
