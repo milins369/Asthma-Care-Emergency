@@ -8,6 +8,7 @@ import {CaretakerLoginScreen} from '../screens/CaretakerLoginScreen';
 import {CaretakerProfileScreen} from '../screens/CaretakerProfileScreen';
 import {CaretakersScreen} from '../screens/CaretakersScreen';
 import {CompleteProfileScreen} from '../screens/CompleteProfileScreen';
+import {FaqChatScreen} from '../screens/FaqChatScreen';
 import {HomeScreen} from '../screens/HomeScreen';
 import {MedicationsScreen} from '../screens/MedicationsScreen';
 import {PatientAuthHubScreen} from '../screens/PatientAuthHubScreen';
@@ -56,6 +57,7 @@ export function AppNavigator() {
           name="PlaceholderTab"
           component={PlaceholderTabScreen}
         />
+        <Stack.Screen name="FaqChat" component={FaqChatScreen} />
         <Stack.Screen name="Profile" component={ProfileScreen} />
         <Stack.Screen name="Caretakers" component={CaretakersScreen} />
         <Stack.Screen name="AiVoiceCall" component={AiVoiceCallScreen} />

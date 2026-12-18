@@ -39,7 +39,9 @@ import {
   buildFullName,
   extractFirstName,
   generateRandomLinkCode,
+  generateRandomPatientUid,
   isValidLinkCode,
+  isValidPatientUid,
   normalizeDobToIso,
   normalizePhone,
   resolveStructuredName,
@@ -346,6 +348,40 @@ export async function getActiveSession(): Promise<AuthSession | null> {
   }
 }
 
+// --- Per-Patient Unique 6-Digit ID Generation (Internal, Not Shown in UI) ---
+
+export async function generateUniquePatientUid(
+  excludeAuthUid?: string,
+): Promise<string> {
+  const fb = ensureFirebaseInitialized();
+  const maxAttempts = 25;
+
+  for (let i = 0; i < maxAttempts; i += 1) {
+    const candidate = generateRandomPatientUid();
+    if (fb) {
+      const q = query(
+        collection(fb.db, 'patients'),
+        where('patientUid', '==', candidate),
+      );
+      const snap = await getDocs(q);
+      const hasConflict = snap.docs.some(d => d.id !== excludeAuthUid);
+      if (!hasConflict) {
+        return candidate;
+      }
+    } else {
+      const patients = await readDemoPatients();
+      const hasConflict = Object.values(patients).some(
+        p => p.authUid !== excludeAuthUid && p.patientUid === candidate,
+      );
+      if (!hasConflict) {
+        return candidate;
+      }
+    }
+  }
+
+  throw new Error('Could not generate a unique 6-digit patient ID.');
+}
+
 // --- Per-Caregiver Unique Random Link Code Generation ---
 
 export async function generateUniqueCaretakerLinkCode(
@@ -544,9 +580,11 @@ export async function registerPatient(
         caretakers: linkedCaretakers,
         caregiverLinkCodes,
       } = await prepareCaretakersWithLinkCodes(cleanedCaretakers);
+      const patientUid = await generateUniquePatientUid(authUid);
 
       const profile: PatientProfile = {
         authUid,
+        patientUid,
         fullName: resolvedName.fullName,
         firstName: resolvedName.firstName,
         middleName: resolvedName.middleName,
@@ -573,6 +611,7 @@ export async function registerPatient(
       const session: AuthSession = {
         role: 'patient',
         authUid,
+        patientUid,
       };
       await saveActiveSession(session);
       return {patient: profile, session};
@@ -608,9 +647,11 @@ export async function registerPatient(
     caretakers: linkedCaretakers,
     caregiverLinkCodes,
   } = await prepareCaretakersWithLinkCodes(cleanedCaretakers);
+  const patientUid = await generateUniquePatientUid(authUid);
 
   const profile: PatientProfile = {
     authUid,
+    patientUid,
     fullName: resolvedName.fullName,
     firstName: resolvedName.firstName,
     middleName: resolvedName.middleName,
@@ -641,6 +682,7 @@ export async function registerPatient(
   const session: AuthSession = {
     role: 'patient',
     authUid,
+    patientUid,
   };
   await saveActiveSession(session);
   return {patient: profile, session};
@@ -686,6 +728,13 @@ export async function loginPatient(
           () => {},
         );
       }
+      if (!isValidPatientUid(patient.patientUid ?? '')) {
+        const generatedUid = await generateUniquePatientUid(authUid);
+        patient.patientUid = generatedUid;
+        await updateDoc(doc(fb.db, 'patients', authUid), {
+          patientUid: generatedUid,
+        });
+      }
       const session: AuthSession = {
         role: 'patient',
         authUid: patient.authUid || authUid,
@@ -709,6 +758,12 @@ export async function loginPatient(
   }
   if (normalizePhone(found.phone) !== phoneDigits) {
     throw new Error('Phone number does not match this patient account.');
+  }
+
+  if (!isValidPatientUid(found.patientUid ?? '')) {
+    found.patientUid = await generateUniquePatientUid(found.authUid);
+    patients[found.authUid] = found;
+    await writeDemoPatients(patients);
   }
 
   const session: AuthSession = {
@@ -799,6 +854,13 @@ export async function signInPatientWithGoogle(): Promise<GoogleSignInOutcome> {
           () => {},
         );
       }
+      if (!isValidPatientUid(patient.patientUid ?? '')) {
+        const generatedUid = await generateUniquePatientUid(authUid);
+        patient.patientUid = generatedUid;
+        await updateDoc(doc(fb.db, 'patients', authUid), {
+          patientUid: generatedUid,
+        });
+      }
       const session: AuthSession = {
         role: 'patient',
         authUid: patient.authUid,
@@ -887,9 +949,11 @@ export async function registerGooglePatient(
       caretakers: linkedCaretakers,
       caregiverLinkCodes,
     } = await prepareCaretakersWithLinkCodes(cleanedCaretakers);
+    const patientUid = await generateUniquePatientUid(input.authUid);
 
     const profile: PatientProfile = {
       authUid: input.authUid,
+      patientUid,
       fullName: resolvedName.fullName,
       firstName: resolvedName.firstName,
       middleName: resolvedName.middleName,
@@ -918,6 +982,7 @@ export async function registerGooglePatient(
     const session: AuthSession = {
       role: 'patient',
       authUid: input.authUid,
+      patientUid,
     };
     await saveActiveSession(session);
     return {patient: profile, session};

@@ -19,6 +19,13 @@ export function isValidPatientUid(uid: string): boolean {
   return /^\d{6}$/.test(uid.trim());
 }
 
+/**
+ * Generates a random 6-digit numeric patient ID (100000-999999).
+ */
+export function generateRandomPatientUid(): string {
+  return String(100000 + randomIndex(900000));
+}
+
 const LINK_CODE_DIGITS = '0123456789';
 const LINK_CODE_UPPER = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
 const LINK_CODE_LOWER = 'abcdefghijkmnopqrstuvwxyz';

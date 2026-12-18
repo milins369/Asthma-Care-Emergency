@@ -290,12 +290,7 @@ export function HomeScreen({navigation, route}: Props) {
       });
     } else {
       triggerExitThen(() => {
-        navigation.navigate('PlaceholderTab', {
-          tabNumber: 4,
-          title: 'Care Insights',
-          subtitle:
-            'Personalized asthma action plans and forecasts will live here.',
-        });
+        navigation.navigate('FaqChat');
       });
     }
   };

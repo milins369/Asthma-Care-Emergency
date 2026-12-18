@@ -5,7 +5,6 @@ import {
   HeartPulse,
   Phone,
   ShieldAlert,
-  Sparkles,
   X,
 } from 'lucide-react-native';
 import React, {useEffect, useState} from 'react';
@@ -49,6 +48,7 @@ import {
   triggerHapticWarning,
 } from '../utils/haptics';
 import {AnimatedPressable} from './AnimatedPressable';
+import {ChatbotIcon} from './ChatbotIcon';
 import {FrostedGlassLayer} from './FrostedGlassOverlay';
 import {PrimaryButton} from './PrimaryButton';
 import {AnimatedPopupModal} from './TransitionModal';
@@ -269,7 +269,11 @@ export function CustomBottomBar({
   const renderTab = (
     key: BottomTabKey,
     label: string,
-    Icon: typeof Bell,
+    Icon: React.ComponentType<{
+      size?: number;
+      color?: string;
+      strokeWidth?: number;
+    }>,
     testId: string,
   ) => {
     const isActive = activeTab === key;
@@ -355,7 +359,7 @@ export function CustomBottomBar({
 
           <View style={styles.sideGroup}>
             {renderTab('Tab3', 'Triggers', HeartPulse, 'bottom-tab-3')}
-            {renderTab('Tab4', 'Insights', Sparkles, 'bottom-tab-4')}
+            {renderTab('Tab4', 'FAQs', ChatbotIcon, 'bottom-tab-4')}
           </View>
         </View>
 

@@ -28,6 +28,7 @@ export type RootStackParamList = {
     title: string;
     subtitle: string;
   };
+  FaqChat: undefined;
   Profile: undefined;
   Caretakers: undefined;
   AiVoiceCall: undefined;
