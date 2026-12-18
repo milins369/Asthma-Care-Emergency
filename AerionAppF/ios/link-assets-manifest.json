@@ -1,0 +1,17 @@
+{
+  "migIndex": 1,
+  "data": [
+    {
+      "path": "assets/fonts/AdobeClean-Regular.ttf",
+      "sha1": "254568f4c3f6cbc249ed566b4c47cb110fd40dc7"
+    },
+    {
+      "path": "assets/fonts/AmazonEmber-Bold.ttf",
+      "sha1": "a5f5bf83fc98ba2a8de83adc455a5bfc75e06e4c"
+    },
+    {
+      "path": "assets/fonts/README.md",
+      "sha1": "504fd81c4be3e8e7f76e295e1487d49bb938be0d"
+    }
+  ]
+}

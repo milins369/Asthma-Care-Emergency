@@ -1,0 +1,22 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Phone uniqueness lookup index (stores only { authUid }, no health data)
+    match /patientPhones/{phoneDigits} {
+      allow get: if request.auth != null;
+      allow create, update: if request.auth != null && request.resource.data.authUid == request.auth.uid;
+      allow delete: if request.auth != null && resource.data.authUid == request.auth.uid;
+      allow list: if false;
+    }
+
+    // Patient medical & caretaker records
+    // NOTE: Before public production release, move Caretaker 6-digit UID lookup
+    // behind a verified server endpoint (e.g. Cloudflare Worker with Firebase Service Account)
+    // so only `request.auth.uid == authUid` can query `patients`.
+    match /patients/{authUid} {
+      allow read: if request.auth != null;
+      allow create, delete: if request.auth != null && request.auth.uid == authUid;
+      allow update: if request.auth != null;
+    }
+  }
+}

@@ -1,0 +1,249 @@
+import {ArrowLeft, Menu} from 'lucide-react-native';
+import React, {useContext, useId} from 'react';
+import {Platform, StatusBar, StyleSheet, Text, View} from 'react-native';
+import {SafeAreaInsetsContext} from 'react-native-safe-area-context';
+import Svg, {
+  Defs,
+  LinearGradient as SvgLinearGradient,
+  RadialGradient,
+  Rect,
+  Stop,
+} from 'react-native-svg';
+import {COLORS, SHADOWS, SPACING, TYPOGRAPHY} from '../theme/theme';
+import {AnimatedPressable} from './AnimatedPressable';
+import {AppLogo} from './AppLogo';
+import {BrandWordmark} from './BrandWordmark';
+import {NativeBackdropBlur} from './NativeBackdropBlur';
+
+const HEADER_CONTENT_HEIGHT = 66;
+const HEADER_BOTTOM_RADIUS = 28;
+
+export function useHeaderMetrics() {
+  const insets = useContext(SafeAreaInsetsContext);
+  const topInset =
+    insets?.top && insets.top > 0
+      ? insets.top
+      : Platform.OS === 'android'
+        ? (StatusBar.currentHeight ?? 24)
+        : 0;
+  const totalHeight = topInset + HEADER_CONTENT_HEIGHT;
+  return {topInset, totalHeight, contentTopPadding: totalHeight + SPACING.md};
+}
+
+interface GlassHeaderShellProps {
+  children: React.ReactNode;
+}
+
+/**
+ * Full-bleed Apple-style top frosted glass shell:
+ * - Sharp top corners (0px) sitting flush against top screen edge
+ * - Curved bottom corners (28px)
+ * - GPU saturated live backdrop blur + pure Soft Air Blue (#A8CFF0) luminous frost
+ */
+function GlassHeaderShell({children}: GlassHeaderShellProps) {
+  const {topInset} = useHeaderMetrics();
+  const rawId = useId();
+  const safeId = rawId.replace(/[^a-zA-Z0-9_-]/g, '');
+  const blueWashId = `hdr-blue-wash-${safeId}`;
+  const blueSheenId = `hdr-blue-sheen-${safeId}`;
+
+  return (
+    <View
+      style={[
+        styles.overlayRoot,
+        {paddingTop: topInset, minHeight: topInset + HEADER_CONTENT_HEIGHT},
+      ]}
+      pointerEvents="box-none"
+      testID="aerion-glass-header">
+      <NativeBackdropBlur blurRadius={38} />
+
+      {/* Single-color Air Blue luminous frost tint (lets underlying colors bleed smoothly like Apple frost) */}
+      <View pointerEvents="none" style={styles.tintLayer}>
+        <Svg width="100%" height="100%">
+          <Defs>
+            <SvgLinearGradient id={blueWashId} x1="0%" y1="0%" x2="100%" y2="100%">
+              <Stop offset="0%" stopColor={COLORS.primaryAccent} stopOpacity="0.22" />
+              <Stop offset="52%" stopColor={COLORS.white} stopOpacity="0.14" />
+              <Stop offset="100%" stopColor={COLORS.primaryAccent} stopOpacity="0.18" />
+            </SvgLinearGradient>
+            <RadialGradient id={blueSheenId} cx="28%" cy="18%" r="72%">
+              <Stop offset="0%" stopColor={COLORS.primaryAccent} stopOpacity="0.20" />
+              <Stop offset="65%" stopColor={COLORS.primaryAccent} stopOpacity="0.05" />
+              <Stop offset="100%" stopColor={COLORS.primaryAccent} stopOpacity="0" />
+            </RadialGradient>
+          </Defs>
+          <Rect width="100%" height="100%" fill={`url(#${blueWashId})`} />
+          <Rect width="100%" height="100%" fill={`url(#${blueSheenId})`} />
+        </Svg>
+      </View>
+
+      {/* Apple-style creamy frosted white mist so scrolled cards blur totally without sharp edges */}
+      <View pointerEvents="none" style={styles.frostedVeil} />
+
+      {children}
+    </View>
+  );
+}
+
+export interface StackHeaderProps {
+  title: string;
+  onBack?: () => void;
+  rightElement?: React.ReactNode;
+}
+
+export function StackHeader({title, onBack, rightElement}: StackHeaderProps) {
+  return (
+    <GlassHeaderShell>
+      <View style={styles.stackRow}>
+        <View style={styles.leftSlot}>
+          {onBack ? (
+            <AnimatedPressable
+              onPress={onBack}
+              transitionRole="screen"
+              style={styles.glassCircleButton}
+              hitSlop={{top: 10, bottom: 10, left: 10, right: 10}}
+              accessibilityRole="button"
+              accessibilityLabel="Go back"
+              testID="header-back-button">
+              <ArrowLeft size={21} color={COLORS.black} strokeWidth={2} />
+            </AnimatedPressable>
+          ) : null}
+        </View>
+
+        <Text style={styles.stackTitle} numberOfLines={1}>
+          {title}
+        </Text>
+
+        <View style={styles.rightSlot}>{rightElement}</View>
+      </View>
+    </GlassHeaderShell>
+  );
+}
+
+export interface DashboardTopBarProps {
+  onMenuPress: () => void;
+  onBrandPress?: () => void;
+  brandNavigatesScreen?: boolean;
+}
+
+export function DashboardTopBar({
+  onMenuPress,
+  onBrandPress,
+  brandNavigatesScreen = false,
+}: DashboardTopBarProps) {
+  return (
+    <GlassHeaderShell>
+      <View style={styles.dashboardRow}>
+        <AnimatedPressable
+          disabled={!onBrandPress}
+          onPress={onBrandPress}
+          transitionRole={brandNavigatesScreen && onBrandPress ? 'screen' : 'none'}
+          hitSlop={{top: 8, bottom: 8, left: 6, right: 8}}
+          style={styles.brandInlineRow}
+          accessibilityRole={onBrandPress ? 'button' : undefined}
+          accessibilityLabel="Go to Dashboard top"
+          testID="dashboard-brand-button">
+          <AppLogo
+            size={36}
+            borderWidth={1.5}
+            borderColor={COLORS.primaryAccent}
+          />
+          <BrandWordmark
+            inline
+            size={32}
+            lineHeight={38}
+            strokeWeight={0.75}
+          />
+        </AnimatedPressable>
+
+        <AnimatedPressable
+          onPress={onMenuPress}
+          transitionRole="popup"
+          style={styles.glassCircleButton}
+          hitSlop={{top: 10, bottom: 10, left: 10, right: 10}}
+          accessibilityRole="button"
+          accessibilityLabel="Open navigation drawer"
+          testID="hamburger-menu-button">
+          <Menu size={22} color={COLORS.black} strokeWidth={2} />
+        </AnimatedPressable>
+      </View>
+    </GlassHeaderShell>
+  );
+}
+
+const styles = StyleSheet.create({
+  overlayRoot: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    zIndex: 30,
+    borderTopLeftRadius: 0,
+    borderTopRightRadius: 0,
+    borderBottomLeftRadius: HEADER_BOTTOM_RADIUS,
+    borderBottomRightRadius: HEADER_BOTTOM_RADIUS,
+    overflow: 'hidden',
+    ...SHADOWS.subtle,
+  },
+  tintLayer: {
+    ...StyleSheet.absoluteFillObject,
+  },
+  frostedVeil: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(255, 255, 255, 0.54)',
+    borderBottomLeftRadius: HEADER_BOTTOM_RADIUS,
+    borderBottomRightRadius: HEADER_BOTTOM_RADIUS,
+    borderBottomWidth: 1,
+    borderLeftWidth: 0.75,
+    borderRightWidth: 0.75,
+    borderColor: 'rgba(255, 255, 255, 0.85)',
+  },
+  stackRow: {
+    height: HEADER_CONTENT_HEIGHT,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: SPACING.xl,
+  },
+  leftSlot: {
+    minWidth: 68,
+    alignItems: 'flex-start',
+    justifyContent: 'center',
+  },
+  rightSlot: {
+    minWidth: 68,
+    alignItems: 'flex-end',
+    justifyContent: 'center',
+  },
+  glassCircleButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.68)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.90)',
+  },
+  stackTitle: {
+    ...TYPOGRAPHY.screenHeader,
+    fontSize: 22,
+    lineHeight: 26,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
+    textAlign: 'center',
+    flex: 1,
+  },
+  dashboardRow: {
+    height: HEADER_CONTENT_HEIGHT,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: SPACING.xl,
+  },
+  brandInlineRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACING.sm + 2,
+  },
+});

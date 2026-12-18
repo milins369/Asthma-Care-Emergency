@@ -1,0 +1,13 @@
+{
+  "name": "aerion-cloudflare-worker",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Free-tier Cloudflare Worker proxy for WAQI AQI lookups keeping WAQI_API_TOKEN server-side.",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^3.99.0"
+  }
+}

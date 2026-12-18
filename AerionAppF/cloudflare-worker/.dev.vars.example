@@ -1,0 +1,9 @@
+# Local dev secret example for Cloudflare Wrangler only (`wrangler dev`).
+# For live deployment, run inside `cloudflare-worker/`:
+#   npx wrangler secret put WAQI_API_TOKEN
+#   npx wrangler secret put OTP_HMAC_SECRET
+#   Get-Content -Raw "C:\path\to\firebase-service-account.json" | npx wrangler secret put FIREBASE_SERVICE_ACCOUNT_JSON
+
+WAQI_API_TOKEN=YOUR_WAQI_API_TOKEN_HERE
+OTP_HMAC_SECRET=REPLACE_WITH_LONG_RANDOM_SECRET_STRING
+FIREBASE_SERVICE_ACCOUNT_JSON={"type":"service_account","project_id":"aerion-ce",...}

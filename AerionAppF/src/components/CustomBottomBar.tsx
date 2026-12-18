@@ -1,0 +1,779 @@
+import {
+  Activity,
+  Bell,
+  ChevronUp,
+  HeartPulse,
+  Phone,
+  ShieldAlert,
+  Sparkles,
+  X,
+} from 'lucide-react-native';
+import React, {useEffect, useState} from 'react';
+import {
+  Dimensions,
+  Linking,
+  Platform,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import {Gesture, GestureDetector} from 'react-native-gesture-handler';
+import Animated, {
+  Easing,
+  Extrapolation,
+  interpolate,
+  interpolateColor,
+  runOnJS,
+  useAnimatedStyle,
+  useSharedValue,
+  withRepeat,
+  withSequence,
+  withSpring,
+  withTiming,
+} from 'react-native-reanimated';
+import {
+  COLORS,
+  FONT_FAMILIES,
+  MOTION,
+  RADII,
+  SHADOWS,
+  SPACING,
+  TYPOGRAPHY,
+  smoothFadeIn,
+} from '../theme/theme';
+import type {Caretaker} from '../types/models';
+import {resolveFirstName} from '../utils/validation';
+import {
+  triggerHapticLight,
+  triggerHapticSuccess,
+  triggerHapticWarning,
+} from '../utils/haptics';
+import {AnimatedPressable} from './AnimatedPressable';
+import {FrostedGlassLayer} from './FrostedGlassOverlay';
+import {PrimaryButton} from './PrimaryButton';
+import {AnimatedPopupModal} from './TransitionModal';
+
+export type BottomTabKey = 'Medications' | 'Tab2' | 'Tab3' | 'Tab4';
+
+export interface CustomBottomBarProps {
+  activeTab?: BottomTabKey | 'Home';
+  onSelectTab: (tab: BottomTabKey) => void;
+  caretakers?: Caretaker[];
+  patientName?: string;
+}
+
+const {height: SCREEN_HEIGHT} = Dimensions.get('window');
+const DOCK_HEIGHT = 68;
+const DOCK_BOTTOM_OFFSET = Platform.OS === 'ios' ? 22 : 16;
+const SOS_SIZE = 70;
+const SWIPE_TRACK_HEIGHT = Math.min(340, Math.max(240, SCREEN_HEIGHT * 0.42));
+const SOS_TRIGGER_THRESHOLD = SWIPE_TRACK_HEIGHT * 0.82;
+
+/**
+ * Floating frosted dock with Black resting SOS orb that smoothly converts to Red
+ * while swiping upward, concentric pulse rings, and RED Emergency Confirmation Modal.
+ */
+export function CustomBottomBar({
+  activeTab = 'Home',
+  onSelectTab,
+  caretakers = [],
+  patientName = 'Patient',
+}: CustomBottomBarProps) {
+  const [confirmModalVisible, setConfirmModalVisible] = useState(false);
+  const [emergencyActive, setEmergencyActive] = useState(false);
+  const [tapHintVisible, setTapHintVisible] = useState(false);
+
+  const dragY = useSharedValue(0);
+  const isDragging = useSharedValue(0);
+  const crossedThreshold = useSharedValue(false);
+  const idlePulse = useSharedValue(0);
+
+  useEffect(() => {
+    idlePulse.value = withRepeat(
+      withSequence(
+        withTiming(1, {duration: 1400, easing: Easing.out(Easing.quad)}),
+        withTiming(0, {duration: 1400, easing: Easing.in(Easing.quad)}),
+      ),
+      -1,
+      false,
+    );
+  }, [idlePulse]);
+
+  const showTapGuidance = () => {
+    setTapHintVisible(true);
+    setTimeout(() => setTapHintVisible(false), 2200);
+  };
+
+  const openConfirmationModal = () => {
+    triggerHapticSuccess();
+    setEmergencyActive(false);
+    setConfirmModalVisible(true);
+  };
+
+  const panGesture = Gesture.Pan()
+    .onBegin(() => {
+      crossedThreshold.value = false;
+      isDragging.value = withTiming(1, {duration: 150});
+      runOnJS(triggerHapticLight)();
+    })
+    .onUpdate(event => {
+      const rawUpward = Math.min(0, event.translationY);
+      const dampedUpward =
+        Math.abs(rawUpward) > SWIPE_TRACK_HEIGHT
+          ? -SWIPE_TRACK_HEIGHT -
+            (Math.abs(rawUpward) - SWIPE_TRACK_HEIGHT) * 0.22
+          : rawUpward;
+      dragY.value = dampedUpward;
+
+      const progressDist = Math.abs(dampedUpward);
+      if (progressDist >= SOS_TRIGGER_THRESHOLD && !crossedThreshold.value) {
+        crossedThreshold.value = true;
+        runOnJS(triggerHapticWarning)();
+      } else if (
+        progressDist < SOS_TRIGGER_THRESHOLD &&
+        crossedThreshold.value
+      ) {
+        crossedThreshold.value = false;
+      }
+    })
+    .onEnd(event => {
+      const movedDistance = Math.abs(dragY.value);
+      const reachedMidScreen = movedDistance >= SOS_TRIGGER_THRESHOLD;
+
+      if (reachedMidScreen) {
+        runOnJS(openConfirmationModal)();
+      } else if (Math.abs(event.translationY) < 12) {
+        runOnJS(showTapGuidance)();
+      }
+
+      dragY.value = withSpring(0, MOTION.elasticDockSpring);
+      isDragging.value = withTiming(0, {duration: 200});
+      crossedThreshold.value = false;
+    });
+
+  const sosThumbAnimatedStyle = useAnimatedStyle(() => {
+    const progress = interpolate(
+      Math.abs(dragY.value),
+      [0, SOS_TRIGGER_THRESHOLD],
+      [0, 1],
+      Extrapolation.CLAMP,
+    );
+    const scale = interpolate(
+      progress,
+      [0, 1],
+      [1, 1.18],
+      Extrapolation.CLAMP,
+    );
+    const backgroundColor = interpolateColor(
+      progress,
+      [0, 0.35, 0.75, 1],
+      [
+        COLORS.black,
+        COLORS.emergencyRedMid,
+        COLORS.emergencyRed,
+        COLORS.emergencyRedDeep,
+      ],
+    );
+
+    return {
+      transform: [{translateY: dragY.value}, {scale}],
+      backgroundColor,
+    };
+  });
+
+  const sosTextAnimatedStyle = useAnimatedStyle(() => ({
+    color: COLORS.white,
+  }));
+
+  const idleBreathStyle = useAnimatedStyle(() => ({
+    transform: [{scale: 1 + idlePulse.value * 0.16}],
+    opacity: (1 - isDragging.value) * (0.28 - idlePulse.value * 0.22),
+  }));
+
+  const outerPulseRingStyle = useAnimatedStyle(() => {
+    const progress = interpolate(
+      Math.abs(dragY.value),
+      [0, SOS_TRIGGER_THRESHOLD],
+      [0, 1],
+      Extrapolation.CLAMP,
+    );
+    const scale = interpolate(progress, [0, 1], [1, 1.82], Extrapolation.CLAMP);
+    const opacity = interpolate(
+      progress,
+      [0, 0.15, 1],
+      [0, 0.55, 0.9],
+      Extrapolation.CLAMP,
+    );
+    return {
+      transform: [{translateY: dragY.value}, {scale}],
+      opacity: isDragging.value * opacity,
+    };
+  });
+
+  const innerPulseRingStyle = useAnimatedStyle(() => {
+    const progress = interpolate(
+      Math.abs(dragY.value),
+      [0, SOS_TRIGGER_THRESHOLD],
+      [0, 1],
+      Extrapolation.CLAMP,
+    );
+    const scale = interpolate(progress, [0, 1], [1, 1.44], Extrapolation.CLAMP);
+    return {
+      transform: [{translateY: dragY.value}, {scale}],
+      opacity: isDragging.value * 0.7,
+    };
+  });
+
+  const trackAnimatedStyle = useAnimatedStyle(() => ({
+    opacity: isDragging.value,
+  }));
+
+  const trackFillAnimatedStyle = useAnimatedStyle(() => {
+    const progress = interpolate(
+      Math.abs(dragY.value),
+      [0, SWIPE_TRACK_HEIGHT],
+      [0, 1],
+      Extrapolation.CLAMP,
+    );
+    const height = interpolate(
+      progress,
+      [0, 1],
+      [42, SWIPE_TRACK_HEIGHT + 16],
+      Extrapolation.CLAMP,
+    );
+    const backgroundColor = interpolateColor(
+      progress,
+      [0, 0.4, 1],
+      [COLORS.black, COLORS.emergencyRedMid, COLORS.emergencyRedDeep],
+    );
+    return {
+      height,
+      backgroundColor,
+    };
+  });
+
+  const handleConfirmYes = () => {
+    setEmergencyActive(true);
+  };
+
+  const handleConfirmNo = () => {
+    setConfirmModalVisible(false);
+    setEmergencyActive(false);
+  };
+
+  const callNumber = (phoneNumber: string) => {
+    const sanitized = phoneNumber.replace(/[^\d+]/g, '');
+    Linking.openURL(`tel:${sanitized}`).catch(() => {});
+  };
+
+  const renderTab = (
+    key: BottomTabKey,
+    label: string,
+    Icon: typeof Bell,
+    testId: string,
+  ) => {
+    const isActive = activeTab === key;
+    return (
+      <AnimatedPressable
+        key={key}
+        onPress={() => onSelectTab(key)}
+        transitionRole={isActive ? 'none' : 'screen'}
+        style={styles.tabButton}
+        testID={testId}
+        accessibilityRole="tab"
+        accessibilityState={{selected: isActive}}>
+        <View
+          style={[
+            styles.tabIconPill,
+            isActive && styles.tabIconPillActive,
+          ]}>
+          <Icon
+            size={19}
+            color={isActive ? COLORS.black : COLORS.textSecondary}
+            strokeWidth={isActive ? 2.2 : 1.75}
+          />
+        </View>
+        <Text
+          style={[styles.tabLabel, isActive && styles.tabLabelActive]}
+          numberOfLines={1}>
+          {label}
+        </Text>
+      </AnimatedPressable>
+    );
+  };
+
+  return (
+    <>
+      {/* Glowing vertical swipe-up guide track */}
+      <Animated.View
+        pointerEvents="none"
+        style={[styles.trackOverlayWrapper, trackAnimatedStyle]}>
+        <View style={styles.trackShell}>
+          <View style={styles.trackHeaderPill}>
+            <ChevronUp size={15} color={COLORS.emergencyRedDeep} />
+            <Text style={styles.trackInstruction}>
+              Swipe up to mid-screen for SOS
+            </Text>
+          </View>
+          <View style={styles.trackRail}>
+            <FrostedGlassLayer
+              blurRadius={32}
+              tintColor={COLORS.emergencyRed}
+              veilOpacity={0.5}
+            />
+            <View style={styles.thresholdMarker} />
+            <Animated.View
+              style={[styles.trackProgressFill, trackFillAnimatedStyle]}
+            />
+          </View>
+        </View>
+      </Animated.View>
+
+      {tapHintVisible ? (
+        <Animated.View entering={smoothFadeIn} style={styles.tapHintPill}>
+          <Text style={styles.tapHintText}>
+            Swipe SOS upward toward center for emergency
+          </Text>
+        </Animated.View>
+      ) : null}
+
+      {/* Floating Frosted Glass Pill Dock */}
+      <View style={styles.dockAnchor} pointerEvents="box-none">
+        <View style={styles.floatingDock}>
+          <FrostedGlassLayer blurRadius={38} veilOpacity={0.56} />
+          <View style={styles.sideGroup}>
+            {renderTab(
+              'Medications',
+              'Inhaler',
+              Bell,
+              'bottom-tab-medications',
+            )}
+            {renderTab('Tab2', 'Vitals', Activity, 'bottom-tab-2')}
+          </View>
+
+          <View style={styles.centerGap} />
+
+          <View style={styles.sideGroup}>
+            {renderTab('Tab3', 'Triggers', HeartPulse, 'bottom-tab-3')}
+            {renderTab('Tab4', 'Insights', Sparkles, 'bottom-tab-4')}
+          </View>
+        </View>
+
+        {/* Elevated Circular Swipe-Up SOS Orb (Black at rest -> Red on swipe) */}
+        <View style={styles.sosWrapper} pointerEvents="box-none">
+          <Animated.View
+            pointerEvents="none"
+            style={[styles.idleBreathRing, idleBreathStyle]}
+          />
+          <Animated.View
+            pointerEvents="none"
+            style={[styles.pulseRingOuter, outerPulseRingStyle]}
+          />
+          <Animated.View
+            pointerEvents="none"
+            style={[styles.pulseRingInner, innerPulseRingStyle]}
+          />
+
+          <GestureDetector gesture={panGesture}>
+            <Animated.View
+              testID="sos-swipe-button"
+              style={[styles.sosOrb, sosThumbAnimatedStyle]}
+              accessibilityRole="button"
+              accessibilityLabel="Swipe up SOS emergency button">
+              <Animated.Text style={[styles.sosText, sosTextAnimatedStyle]}>
+                SOS
+              </Animated.Text>
+            </Animated.View>
+          </GestureDetector>
+        </View>
+      </View>
+
+      {/* RED Emergency Confirmation Modal */}
+      <AnimatedPopupModal
+        visible={confirmModalVisible}
+        tintTone="emergency"
+        onRequestClose={handleConfirmNo}
+        onBackdropPress={handleConfirmNo}>
+        <View style={styles.modalCard} testID="emergency-confirmation-modal">
+          <View style={styles.modalTopRow}>
+            <View style={styles.alertIconCircle}>
+              <ShieldAlert size={24} color={COLORS.emergencyRed} />
+            </View>
+            <AnimatedPressable
+              onPress={handleConfirmNo}
+              transitionRole="popup"
+              style={styles.modalCloseBtn}
+              hitSlop={{top: 8, bottom: 8, left: 8, right: 8}}
+              accessibilityRole="button"
+              accessibilityLabel="Close emergency confirmation">
+              <X size={18} color={COLORS.black} />
+            </AnimatedPressable>
+          </View>
+
+          {!emergencyActive ? (
+            <>
+              <Text style={styles.modalTitle}>Are you in an emergency?</Text>
+              <Text style={styles.modalSubtitle}>
+                Confirming will open immediate emergency calling and quick
+                access to {patientName}'s caretakers.
+              </Text>
+
+              <View style={styles.modalActions}>
+                <PrimaryButton
+                  title="No"
+                  variant="secondary"
+                  transitionRole="popup"
+                  onPress={handleConfirmNo}
+                  style={styles.modalActionBtn}
+                  testID="sos-confirm-no"
+                />
+                <PrimaryButton
+                  title="Yes"
+                  variant="danger"
+                  onPress={handleConfirmYes}
+                  style={styles.modalActionBtn}
+                  testID="sos-confirm-yes"
+                />
+              </View>
+            </>
+          ) : (
+            <>
+              <Text style={styles.modalTitle}>Emergency Assistance</Text>
+              <Text style={styles.modalSubtitle}>
+                Dial emergency services immediately or call a registered
+                caretaker below.
+              </Text>
+
+              <AnimatedPressable
+                onPress={() => callNumber('112')}
+                style={styles.emergencyDialBtn}>
+                <Phone size={18} color={COLORS.white} />
+                <Text style={styles.emergencyDialText}>
+                  Call Emergency Services (112)
+                </Text>
+              </AnimatedPressable>
+
+              {caretakers.length > 0 ? (
+                <View style={styles.caretakerCallList}>
+                  <Text style={styles.caretakerHeader}>
+                    Registered Caretakers
+                  </Text>
+                  {caretakers.map(ct => (
+                    <AnimatedPressable
+                      key={ct.id}
+                      onPress={() => callNumber(ct.phone)}
+                      style={styles.caretakerCallRow}>
+                      <View>
+                        <Text style={styles.ctName}>{ct.fullName}</Text>
+                        <Text style={styles.ctPhone}>{ct.phone}</Text>
+                      </View>
+                      <View style={styles.callBadge}>
+                        <Phone size={14} color={COLORS.white} />
+                        <Text style={styles.callBadgeText}>
+                          Call {resolveFirstName(ct) || 'Caretaker'}
+                        </Text>
+                      </View>
+                    </AnimatedPressable>
+                  ))}
+                </View>
+              ) : null}
+
+              <PrimaryButton
+                title="Close"
+                variant="secondary"
+                transitionRole="popup"
+                onPress={handleConfirmNo}
+                style={styles.closeBtn}
+              />
+            </>
+          )}
+        </View>
+      </AnimatedPopupModal>
+    </>
+  );
+}
+
+export const SwipeUpSOS = CustomBottomBar;
+
+const styles = StyleSheet.create({
+  dockAnchor: {
+    position: 'absolute',
+    bottom: DOCK_BOTTOM_OFFSET,
+    left: SPACING.lg,
+    right: SPACING.lg,
+    height: DOCK_HEIGHT,
+    justifyContent: 'center',
+    zIndex: 40,
+  },
+  floatingDock: {
+    height: DOCK_HEIGHT,
+    borderRadius: RADII.full,
+    backgroundColor: 'transparent',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.85)',
+    overflow: 'hidden',
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: SPACING.md,
+    ...SHADOWS.floatingDock,
+  },
+  sideGroup: {
+    flex: 1,
+    flexDirection: 'row',
+    justifyContent: 'space-around',
+    alignItems: 'center',
+  },
+  centerGap: {
+    width: SOS_SIZE + 12,
+  },
+  tabButton: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 4,
+  },
+  tabIconPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: RADII.full,
+    marginBottom: 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  tabIconPillActive: {
+    backgroundColor: COLORS.primaryAccent,
+  },
+  tabLabel: {
+    ...TYPOGRAPHY.caption,
+    fontSize: 11,
+    lineHeight: 13,
+    includeFontPadding: false,
+    textAlign: 'center',
+    color: COLORS.textMuted,
+  },
+  tabLabelActive: {
+    color: COLORS.black,
+  },
+  sosWrapper: {
+    position: 'absolute',
+    top: -18,
+    left: 0,
+    right: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 50,
+  },
+  idleBreathRing: {
+    position: 'absolute',
+    width: SOS_SIZE,
+    height: SOS_SIZE,
+    borderRadius: SOS_SIZE / 2,
+    backgroundColor: COLORS.emergencyRedGlow,
+  },
+  pulseRingOuter: {
+    position: 'absolute',
+    width: SOS_SIZE,
+    height: SOS_SIZE,
+    borderRadius: SOS_SIZE / 2,
+    backgroundColor: COLORS.emergencyRedGlow,
+  },
+  pulseRingInner: {
+    position: 'absolute',
+    width: SOS_SIZE,
+    height: SOS_SIZE,
+    borderRadius: SOS_SIZE / 2,
+    backgroundColor: COLORS.emergencyRedDeepGlow,
+  },
+  sosOrb: {
+    width: SOS_SIZE,
+    height: SOS_SIZE,
+    borderRadius: SOS_SIZE / 2,
+    borderWidth: 3.5,
+    borderColor: COLORS.white,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...SHADOWS.elevated,
+  },
+  sosText: {
+    fontFamily: FONT_FAMILIES.title,
+    fontSize: 17,
+    lineHeight: 19,
+    includeFontPadding: false,
+    textAlign: 'center',
+    textAlignVertical: 'center',
+    letterSpacing: 1.2,
+  },
+  trackOverlayWrapper: {
+    position: 'absolute',
+    bottom: DOCK_HEIGHT + DOCK_BOTTOM_OFFSET + 20,
+    left: 0,
+    right: 0,
+    alignItems: 'center',
+    zIndex: 35,
+  },
+  trackShell: {
+    alignItems: 'center',
+  },
+  trackHeaderPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: COLORS.emergencyRedSoft,
+    borderRadius: RADII.full,
+    paddingHorizontal: SPACING.lg,
+    paddingVertical: 7,
+    marginBottom: SPACING.sm,
+    ...SHADOWS.subtle,
+  },
+  trackInstruction: {
+    ...TYPOGRAPHY.caption,
+    color: COLORS.emergencyRedDeep,
+  },
+  trackRail: {
+    width: 70,
+    height: SWIPE_TRACK_HEIGHT,
+    borderRadius: 35,
+    backgroundColor: 'transparent',
+    borderWidth: 1,
+    borderColor: 'rgba(211, 47, 47, 0.35)',
+    justifyContent: 'flex-end',
+    alignItems: 'center',
+    overflow: 'hidden',
+    ...SHADOWS.subtle,
+  },
+  thresholdMarker: {
+    position: 'absolute',
+    top: SWIPE_TRACK_HEIGHT - SOS_TRIGGER_THRESHOLD,
+    left: 14,
+    right: 14,
+    height: 2,
+    borderRadius: 1,
+    backgroundColor: COLORS.emergencyRed,
+    opacity: 0.45,
+  },
+  trackProgressFill: {
+    width: '100%',
+    borderRadius: 35,
+  },
+  tapHintPill: {
+    position: 'absolute',
+    bottom: DOCK_HEIGHT + DOCK_BOTTOM_OFFSET + 36,
+    alignSelf: 'center',
+    backgroundColor: COLORS.emergencyRedDeep,
+    paddingHorizontal: SPACING.lg,
+    paddingVertical: SPACING.sm,
+    borderRadius: RADII.full,
+    zIndex: 45,
+    ...SHADOWS.subtle,
+  },
+  tapHintText: {
+    ...TYPOGRAPHY.caption,
+    color: COLORS.white,
+  },
+  modalCard: {
+    backgroundColor: 'rgba(255, 255, 255, 0.94)',
+    borderRadius: RADII.xl,
+    borderTopWidth: 5,
+    borderTopColor: COLORS.emergencyRed,
+    padding: SPACING.xl,
+    ...SHADOWS.elevated,
+  },
+  modalTopRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: SPACING.md,
+  },
+  alertIconCircle: {
+    width: 50,
+    height: 50,
+    borderRadius: 25,
+    backgroundColor: COLORS.emergencyRedSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modalCloseBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: COLORS.tonalNeutral,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modalTitle: {
+    ...TYPOGRAPHY.screenHeader,
+    fontSize: 22,
+    marginBottom: SPACING.xs,
+  },
+  modalSubtitle: {
+    ...TYPOGRAPHY.body,
+    color: COLORS.textSecondary,
+    marginBottom: SPACING.xl,
+  },
+  modalActions: {
+    flexDirection: 'row',
+    gap: SPACING.md,
+  },
+  modalActionBtn: {
+    flex: 1,
+  },
+  emergencyDialBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: SPACING.sm,
+    backgroundColor: COLORS.emergencyRed,
+    borderRadius: RADII.full,
+    paddingVertical: SPACING.md + 2,
+    marginBottom: SPACING.lg,
+  },
+  emergencyDialText: {
+    ...TYPOGRAPHY.primaryButton,
+    color: COLORS.white,
+  },
+  caretakerCallList: {
+    marginBottom: SPACING.lg,
+  },
+  caretakerHeader: {
+    ...TYPOGRAPHY.sectionHeadingLabel,
+    textTransform: 'uppercase',
+    marginBottom: SPACING.sm,
+  },
+  caretakerCallRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderRadius: RADII.lg,
+    backgroundColor: COLORS.emergencyRedSoft,
+    padding: SPACING.md,
+    marginBottom: SPACING.sm,
+  },
+  ctName: {
+    ...TYPOGRAPHY.cardTitle,
+    color: COLORS.black,
+  },
+  ctPhone: {
+    ...TYPOGRAPHY.caption,
+    color: COLORS.textSecondary,
+  },
+  callBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: COLORS.emergencyRed,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: 7,
+    borderRadius: RADII.full,
+  },
+  callBadgeText: {
+    ...TYPOGRAPHY.label,
+    fontSize: 13,
+    lineHeight: 16,
+    includeFontPadding: false,
+    textAlignVertical: 'center',
+    color: COLORS.white,
+  },
+  closeBtn: {
+    marginTop: SPACING.xs,
+  },
+});

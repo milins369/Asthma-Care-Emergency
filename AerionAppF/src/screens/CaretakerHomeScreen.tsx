@@ -1,0 +1,600 @@
+import type {NativeStackScreenProps} from '@react-navigation/native-stack';
+import {
+  ArrowRight,
+  Bell,
+  Droplet,
+  MapPin,
+  Phone,
+  RefreshCw,
+} from 'lucide-react-native';
+import React, {useCallback, useEffect, useRef, useState} from 'react';
+import {
+  AppState,
+  Linking,
+  RefreshControl,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import Animated from 'react-native-reanimated';
+import {
+  AmbientSurface,
+  DrawerScaleContainer,
+} from '../components/AmbientSurface';
+import {AnimatedPressable} from '../components/AnimatedPressable';
+import {
+  AqiAdvisoryCard,
+  AqiAttributionFooter,
+} from '../components/AqiAdvisoryCard';
+import {ThickEmberText} from '../components/BrandWordmark';
+import {
+  CaretakerBottomBar,
+  type CaretakerTabKey,
+} from '../components/CaretakerBottomBar';
+import {
+  DashboardTopBar,
+  useHeaderMetrics,
+} from '../components/ScreenHeaderBar';
+import {HeroGreeting} from '../components/HeroGreeting';
+import {SideDrawer, type DrawerDestination} from '../components/SideDrawer';
+import {
+  ScreenTransitionStage,
+  useScreenTransition,
+} from '../components/TransitionStage';
+import {useApp} from '../context/AppContext';
+import {DEMO_DEFAULT_LOCATION} from '../data/constants';
+import type {RootStackParamList} from '../navigation/types';
+import {
+  fetchAqiForLocation,
+  isWithinAqiRefreshWindow,
+} from '../services/aqiService';
+import {FOREGROUND_LOCATION_CHECK_INTERVAL_MS} from '../services/locationService';
+import {areLocationsSameArea} from '../utils/locationMatch';
+import {
+  COLORS,
+  FONT_FAMILIES,
+  RADII,
+  SPACING,
+  TYPOGRAPHY,
+  staggeredEntry,
+} from '../theme/theme';
+import type {AqiReading, LocationData} from '../types/models';
+import {resolveFirstName} from '../utils/validation';
+
+type Props = NativeStackScreenProps<RootStackParamList, 'CaretakerHome'>;
+
+export function CaretakerHomeScreen({navigation, route}: Props) {
+  const {patient, session, signOut, refreshPatient} = useApp();
+  const {contentTopPadding} = useHeaderMetrics();
+
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const scrollViewRef = useRef<ScrollView>(null);
+  const {stageStyle, isTransitioning, triggerExitThen} = useScreenTransition({
+    scrollRef: scrollViewRef,
+  });
+
+  const scrollToDashboardTop = useCallback(() => {
+    setDrawerOpen(false);
+    scrollViewRef.current?.scrollTo({y: 0, animated: true});
+  }, []);
+
+  const scrollToTopAt = route.params?.scrollToTopAt;
+  useEffect(() => {
+    if (scrollToTopAt) {
+      scrollViewRef.current?.scrollTo({y: 0, animated: true});
+    }
+  }, [scrollToTopAt]);
+  const caretakerFirstName =
+    resolveFirstName(session?.caretaker) || 'Caretaker';
+  const patientFirstName = resolveFirstName(patient) || 'Patient';
+
+  const patientLocation: LocationData =
+    patient?.currentLocation ?? patient?.location ?? DEMO_DEFAULT_LOCATION;
+  const [patientAqi, setPatientAqi] = useState<AqiReading | null>(null);
+  const patientAqiRef = useRef<AqiReading | null>(null);
+  patientAqiRef.current = patientAqi;
+  const [loadingAqi, setLoadingAqi] = useState(false);
+  const [patientAqiError, setPatientAqiError] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const displayedPatientLocation: LocationData =
+    patientAqi?.location ?? patientLocation;
+
+  const syncPatientCityAqi = useCallback(
+    async (loc: LocationData, forceRefresh: boolean = false) => {
+      const existing = patientAqiRef.current;
+      const sameArea = areLocationsSameArea(loc, existing?.location);
+      const sameStation =
+        !loc.stationId || !existing?.stationId || loc.stationId === existing.stationId;
+
+      if (
+        !forceRefresh &&
+        sameArea &&
+        sameStation &&
+        isWithinAqiRefreshWindow(existing)
+      ) {
+        setPatientAqiError(null);
+        return;
+      }
+
+      setLoadingAqi(true);
+      setPatientAqiError(null);
+      try {
+        const reading = await fetchAqiForLocation(loc);
+        setPatientAqi(reading);
+      } catch (err) {
+        setPatientAqi(null);
+        setPatientAqiError(
+          err instanceof Error
+            ? err.message
+            : "Unable to load patient's area AQI right now.",
+        );
+      } finally {
+        setLoadingAqi(false);
+      }
+    },
+    [],
+  );
+
+  const locCountry = patientLocation.country;
+  const locState = patientLocation.state;
+  const locCity = patientLocation.city;
+  const locStationId = patientLocation.stationId;
+  const locCountryCode = patientLocation.countryCode;
+  const locRegionCode = patientLocation.regionCode;
+  const locPlaceId = patientLocation.placeId;
+
+  useEffect(() => {
+    syncPatientCityAqi({
+      country: locCountry,
+      state: locState,
+      city: locCity,
+      countryCode: locCountryCode,
+      regionCode: locRegionCode,
+      placeId: locPlaceId,
+      stationId: locStationId,
+    });
+  }, [
+    locCountry,
+    locState,
+    locCity,
+    locCountryCode,
+    locRegionCode,
+    locPlaceId,
+    locStationId,
+    syncPatientCityAqi,
+  ]);
+
+  useEffect(() => {
+    const refreshFromLatestPatient = async () => {
+      const latestPatient = await refreshPatient();
+      const targetLoc =
+        latestPatient?.currentLocation ??
+        latestPatient?.location ??
+        patientLocation;
+      await syncPatientCityAqi(targetLoc);
+    };
+
+    const intervalId = setInterval(() => {
+      refreshFromLatestPatient().catch(() => {});
+    }, FOREGROUND_LOCATION_CHECK_INTERVAL_MS);
+
+    const appSub = AppState.addEventListener('change', nextState => {
+      if (nextState === 'active') {
+        refreshFromLatestPatient().catch(() => {});
+      }
+    });
+
+    return () => {
+      clearInterval(intervalId);
+      appSub?.remove?.();
+    };
+  }, [refreshPatient, syncPatientCityAqi, patientLocation]);
+
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    try {
+      const latestPatient = await refreshPatient();
+      const targetLoc =
+        latestPatient?.currentLocation ??
+        latestPatient?.location ??
+        patientLocation;
+      await syncPatientCityAqi(targetLoc);
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
+  const handleCallPatient = () => {
+    if (!patient?.phone) {
+      return;
+    }
+    const sanitized = patient.phone.replace(/[^\d+]/g, '');
+    Linking.openURL(`tel:${sanitized}`).catch(() => {});
+  };
+
+  const handleBottomTab = (tab: CaretakerTabKey) => {
+    if (tab === 'Medications') {
+      triggerExitThen(() => {
+        navigation.navigate('Medications');
+      });
+    }
+  };
+
+  const handleDrawerNavigate = (dest: DrawerDestination) => {
+    triggerExitThen(() => {
+      navigation.navigate(dest);
+    });
+  };
+
+  const handleSignOut = () => {
+    triggerExitThen(async () => {
+      await signOut();
+      navigation.reset({
+        index: 0,
+        routes: [{name: 'SplashRole', params: {skipAnimation: true}}],
+      });
+    });
+  };
+
+  const activeMedsCount = (patient?.medications ?? []).filter(
+    m => m.isEnabled,
+  ).length;
+
+  return (
+    <View style={styles.root}>
+      <StatusBar
+        translucent
+        backgroundColor="transparent"
+        barStyle="dark-content"
+      />
+      <DrawerScaleContainer isDrawerOpen={drawerOpen}>
+        <ScreenTransitionStage
+          stageStyle={stageStyle}
+          isTransitioning={isTransitioning}>
+          <View style={styles.safeArea}>
+          <ScrollView
+            ref={scrollViewRef}
+            style={styles.scroll}
+            contentContainerStyle={[
+              styles.scrollContent,
+              {paddingTop: contentTopPadding},
+            ]}
+            showsVerticalScrollIndicator={false}
+            refreshControl={
+              <RefreshControl
+                refreshing={refreshing}
+                onRefresh={handleRefresh}
+                progressViewOffset={contentTopPadding}
+                tintColor={COLORS.black}
+              />
+            }>
+            <Animated.View
+              entering={staggeredEntry(0)}
+              style={styles.greetingSection}>
+              <HeroGreeting
+                firstName={caretakerFirstName}
+                testID="caretaker-home-greeting"
+              />
+              <View style={styles.monitoringPill}>
+                <Text style={styles.monitoringPillText}>
+                  Caretaker for {patientFirstName} • Code{' '}
+                  {session?.caretaker?.linkCode ?? session?.linkCode ?? '------'}
+                </Text>
+              </View>
+            </Animated.View>
+
+            {/* Patient Dashboard Report Link */}
+            <Animated.View
+              entering={staggeredEntry(1)}
+              style={styles.sectionBlock}>
+              <ThickEmberText
+                text="Patient Dashboard"
+                size={23}
+                lineHeight={28}
+                strokeWeight={0.5}
+                containerStyle={styles.topicWrap}
+                testID="caretaker-dashboard-topic"
+              />
+              <AnimatedPressable
+                onPress={() =>
+                  triggerExitThen(() => navigation.navigate('Report'))
+                }
+                transitionRole="screen"
+                style={styles.reportPillRow}
+                testID="caretaker-view-report-link">
+                <Text style={styles.reportLinkText}>View patient's report</Text>
+                <ArrowRight size={18} color={COLORS.black} strokeWidth={2} />
+              </AnimatedPressable>
+            </Animated.View>
+
+            {/* Patient Ambient Location AQI (Read-Only) */}
+            <Animated.View
+              entering={staggeredEntry(2)}
+              style={styles.sectionBlock}>
+              <View style={styles.sectionHeaderRow}>
+                <ThickEmberText
+                  text="Patient AQI Alert"
+                  size={23}
+                  lineHeight={28}
+                  strokeWeight={0.5}
+                  testID="caretaker-aqi-topic"
+                />
+              </View>
+
+              <View style={styles.cityControlRow}>
+                <View style={styles.locationRow}>
+                  <MapPin size={16} color={COLORS.textSecondary} />
+                  <Text style={styles.currentLocationText}>
+                    Patient's Location:{' '}
+                    <Text style={styles.cityBold} testID="caretaker-patient-city">
+                      {displayedPatientLocation.city}
+                    </Text>
+                    {[
+                      displayedPatientLocation.state,
+                      displayedPatientLocation.country,
+                    ]
+                      .filter(Boolean)
+                      .map(part => `, ${part}`)
+                      .join('')}
+                  </Text>
+                </View>
+
+                <AnimatedPressable
+                  onPress={handleRefresh}
+                  disabled={loadingAqi || refreshing}
+                  style={styles.refreshChip}
+                  hitSlop={{top: 8, bottom: 8, left: 8, right: 8}}
+                  testID="caretaker-refresh-aqi-btn">
+                  <RefreshCw size={13} color={COLORS.black} />
+                  <Text style={styles.refreshChipText}>
+                    {loadingAqi || refreshing ? 'Refreshing...' : 'Refresh'}
+                  </Text>
+                </AnimatedPressable>
+              </View>
+
+              <AqiAdvisoryCard
+                reading={patientAqi}
+                loading={loadingAqi}
+                errorMessage={patientAqiError}
+                onRetry={handleRefresh}
+              />
+            </Animated.View>
+
+            {/* Borderless Tonal Care Overview */}
+            <Animated.View
+              entering={staggeredEntry(3)}
+              style={styles.sectionBlock}>
+              <ThickEmberText
+                text="Care Overview"
+                size={23}
+                lineHeight={28}
+                strokeWeight={0.5}
+                containerStyle={styles.topicWrap}
+              />
+              <AmbientSurface
+                backgroundColor={COLORS.tonalNeutral}
+                borderRadius={RADII.squircle}
+                style={styles.overviewSurface}>
+                <View style={styles.overviewRow}>
+                  <View style={styles.overviewPill}>
+                    <Droplet size={15} color={COLORS.black} />
+                    <Text style={styles.overviewLabel}>
+                      Blood Group: {patient?.bloodGroup || 'Not set'}
+                    </Text>
+                  </View>
+                  <View style={styles.overviewPill}>
+                    <Bell size={15} color={COLORS.black} />
+                    <Text style={styles.overviewLabel}>
+                      Active Alarms: {activeMedsCount}
+                    </Text>
+                  </View>
+                </View>
+
+                <View style={styles.actionRow}>
+                  <AnimatedPressable
+                    onPress={() =>
+                      triggerExitThen(() => navigation.navigate('Medications'))
+                    }
+                    transitionRole="screen"
+                    style={styles.primaryActionPill}
+                    testID="caretaker-open-meds-btn">
+                    <Bell size={17} color={COLORS.black} />
+                    <Text style={styles.actionText}>
+                      Manage Inhaler & Alarms
+                    </Text>
+                  </AnimatedPressable>
+
+                  {patient?.phone ? (
+                    <AnimatedPressable
+                      onPress={handleCallPatient}
+                      style={styles.callPatientPill}
+                      testID="caretaker-call-patient-btn">
+                      <Phone size={17} color={COLORS.white} />
+                      <Text style={styles.callPatientText}>
+                        Call {patientFirstName}
+                      </Text>
+                    </AnimatedPressable>
+                  ) : null}
+                </View>
+              </AmbientSurface>
+            </Animated.View>
+
+            <AqiAttributionFooter
+              attributions={patientAqi?.attributions ?? []}
+            />
+          </ScrollView>
+
+          <CaretakerBottomBar
+            activeTab="Dashboard"
+            onSelectTab={handleBottomTab}
+          />
+
+          <DashboardTopBar
+            onMenuPress={() => setDrawerOpen(true)}
+            onBrandPress={scrollToDashboardTop}
+          />
+          </View>
+        </ScreenTransitionStage>
+      </DrawerScaleContainer>
+
+      <SideDrawer
+        visible={drawerOpen}
+        role="caretaker"
+        onClose={() => setDrawerOpen(false)}
+        onNavigate={handleDrawerNavigate}
+        onSignOut={handleSignOut}
+      />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+    backgroundColor: COLORS.white,
+  },
+  safeArea: {
+    flex: 1,
+    backgroundColor: 'transparent',
+  },
+  scroll: {
+    flex: 1,
+  },
+  scrollContent: {
+    paddingHorizontal: SPACING.xl,
+    paddingTop: SPACING.lg,
+    paddingBottom: 116,
+  },
+  greetingSection: {
+    marginTop: SPACING.md,
+    marginBottom: SPACING.xxl + 8,
+  },
+  monitoringPill: {
+    alignSelf: 'flex-start',
+    marginTop: SPACING.sm,
+    backgroundColor: COLORS.tonalBlue,
+    borderRadius: RADII.full,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: 6,
+  },
+  monitoringPillText: {
+    ...TYPOGRAPHY.caption,
+    color: COLORS.black,
+  },
+  sectionBlock: {
+    marginBottom: SPACING.xxl,
+  },
+  sectionHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: SPACING.md,
+  },
+  topicWrap: {
+    marginBottom: SPACING.md,
+  },
+  refreshChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: 6,
+    borderRadius: RADII.full,
+    backgroundColor: COLORS.tonalNeutral,
+  },
+  refreshChipText: {
+    ...TYPOGRAPHY.caption,
+    fontFamily: FONT_FAMILIES.title,
+    color: COLORS.black,
+  },
+  reportPillRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: COLORS.tonalBlue,
+    borderRadius: RADII.full,
+    paddingVertical: SPACING.md + 2,
+    paddingHorizontal: SPACING.xl,
+  },
+  reportLinkText: {
+    ...TYPOGRAPHY.cardTitle,
+    color: COLORS.black,
+  },
+  cityControlRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: SPACING.sm,
+    marginBottom: SPACING.md,
+  },
+  locationRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flex: 1,
+  },
+  currentLocationText: {
+    ...TYPOGRAPHY.body,
+    color: COLORS.textSecondary,
+    flex: 1,
+  },
+  cityBold: {
+    ...TYPOGRAPHY.cardTitle,
+    color: COLORS.black,
+  },
+  overviewSurface: {
+    padding: SPACING.xl,
+    gap: SPACING.lg,
+  },
+  overviewRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: SPACING.sm,
+  },
+  overviewPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: COLORS.white,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: SPACING.sm,
+    borderRadius: RADII.full,
+  },
+  overviewLabel: {
+    ...TYPOGRAPHY.label,
+    color: COLORS.black,
+  },
+  actionRow: {
+    gap: SPACING.sm,
+  },
+  primaryActionPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: SPACING.sm,
+    backgroundColor: COLORS.primaryAccent,
+    borderRadius: RADII.full,
+    paddingVertical: SPACING.md + 2,
+  },
+  actionText: {
+    ...TYPOGRAPHY.primaryButton,
+    color: COLORS.black,
+  },
+  callPatientPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: SPACING.sm,
+    backgroundColor: COLORS.black,
+    borderRadius: RADII.full,
+    paddingVertical: SPACING.md + 2,
+  },
+  callPatientText: {
+    ...TYPOGRAPHY.primaryButton,
+    color: COLORS.white,
+  },
+});
