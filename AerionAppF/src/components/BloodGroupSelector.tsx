@@ -8,6 +8,7 @@ import {
   TYPOGRAPHY,
 } from '../theme/theme';
 import {AnimatedPressable} from './AnimatedPressable';
+import {PopBadge} from './MotionPrimitives';
 
 export interface BloodGroupSelectorProps {
   value: string;
@@ -21,27 +22,30 @@ export function BloodGroupSelector({value, onChange}: BloodGroupSelectorProps) {
         const selected = value === group;
         return (
           <View key={group} style={styles.slot}>
-            <AnimatedPressable
-              onPress={() => onChange(group)}
-              scaleTo={0.94}
-              style={[styles.chip, selected ? styles.chipSelected : styles.chipIdle]}
-              accessibilityRole="radio"
-              accessibilityState={{selected}}
-              testID={`blood-group-${group}`}>
-              <View
-                style={[
-                  styles.radioDot,
-                  selected ? styles.radioDotActive : styles.radioDotIdle,
-                ]}
-              />
-              <Text
-                style={[
-                  styles.chipText,
-                  selected && styles.chipTextSelected,
-                ]}>
-                {group}
-              </Text>
-            </AnimatedPressable>
+            <PopBadge activeKey={selected}>
+              <AnimatedPressable
+                onPress={() => onChange(group)}
+                scaleTo={0.93}
+                hoverScaleTo={1.03}
+                style={[styles.chip, selected ? styles.chipSelected : styles.chipIdle]}
+                accessibilityRole="radio"
+                accessibilityState={{selected}}
+                testID={`blood-group-${group}`}>
+                <View
+                  style={[
+                    styles.radioDot,
+                    selected ? styles.radioDotActive : styles.radioDotIdle,
+                  ]}
+                />
+                <Text
+                  style={[
+                    styles.chipText,
+                    selected && styles.chipTextSelected,
+                  ]}>
+                  {group}
+                </Text>
+              </AnimatedPressable>
+            </PopBadge>
           </View>
         );
       })}

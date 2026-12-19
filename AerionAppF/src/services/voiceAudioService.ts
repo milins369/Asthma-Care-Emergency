@@ -29,6 +29,7 @@ interface NativeAerionAudioSpec {
   stopRecording(): Promise<boolean>;
   cancelRecording(): Promise<boolean>;
   playAudioBase64(base64Wav: string): Promise<boolean>;
+  playRawAudio?(rawName: string): Promise<boolean>;
   stopPlayback(): Promise<boolean>;
   deleteTempFile(path: string): Promise<boolean>;
   addListener?(eventName: string): void;
@@ -122,6 +123,14 @@ export async function playBase64Wav(base64Wav: string): Promise<boolean> {
     return false;
   }
   return mod.playAudioBase64(base64Wav);
+}
+
+export async function playRawAudioCue(rawName: string): Promise<boolean> {
+  const mod = getNativeAudioModule();
+  if (!mod || typeof mod.playRawAudio !== 'function' || !rawName) {
+    return false;
+  }
+  return mod.playRawAudio(rawName);
 }
 
 export async function stopAudioPlayback(): Promise<void> {

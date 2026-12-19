@@ -1,23 +1,28 @@
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
-import {Briefcase, Code2, ExternalLink} from 'lucide-react-native';
-import React, {useRef} from 'react';
-import {Linking, ScrollView, StatusBar, StyleSheet, Text, View} from 'react-native';
+import React from 'react';
+import {
+  Linking,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import Animated from 'react-native-reanimated';
+import Svg, {Path, Rect} from 'react-native-svg';
 import {AmbientCanvasBackground} from '../components/AmbientCanvasBackground';
-import {AmbientSurface} from '../components/AmbientSurface';
 import {AnimatedPressable} from '../components/AnimatedPressable';
 import {AppLogo} from '../components/AppLogo';
 import {BrandWordmark} from '../components/BrandWordmark';
+import {HeroFloatDepth} from '../components/MotionPrimitives';
+import {ScreenTransitionEntry} from '../components/ReusableSplashScreen';
 import {StackHeader, useHeaderMetrics} from '../components/ScreenHeaderBar';
-import {
-  ScreenTransitionStage,
-  useScreenTransition,
-} from '../components/TransitionStage';
 import {useApp} from '../context/AppContext';
 import {CREATOR_PROFILES} from '../data/constants';
 import type {RootStackParamList} from '../navigation/types';
 import {
   COLORS,
+  FONT_FAMILIES,
   RADII,
   SPACING,
   TYPOGRAPHY,
@@ -26,26 +31,57 @@ import {
 
 type Props = NativeStackScreenProps<RootStackParamList, 'AboutUs'>;
 
+function LinkedInLogoSvg({size = 20}: {size?: number}) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      <Rect x="1.5" y="1.5" width="21" height="21" rx="4.5" fill="#0A66C2" />
+      <Path
+        d="M6.94 8.6a1.38 1.38 0 1 1 0-2.76 1.38 1.38 0 0 1 0 2.76Z"
+        fill="#FFFFFF"
+      />
+      <Rect
+        x="5.7"
+        y="9.85"
+        width="2.48"
+        height="8.15"
+        rx="0.3"
+        fill="#FFFFFF"
+      />
+      <Path
+        d="M10.1 9.85h2.36v1.12h.04c.33-.63 1.14-1.32 2.36-1.32 2.52 0 2.99 1.66 2.99 3.82V18h-2.48v-3.96c0-.94-.02-2.15-1.32-2.15-1.32 0-1.52 1.03-1.52 2.09V18H10.1V9.85Z"
+        fill="#FFFFFF"
+      />
+    </Svg>
+  );
+}
+
+function GitHubLogoSvg({size = 20}: {size?: number}) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      <Path
+        fill="#181717"
+        fillRule="evenodd"
+        clipRule="evenodd"
+        d="M12 1.5C6.2 1.5 1.5 6.2 1.5 12c0 4.65 3.01 8.58 7.19 9.97.52.1.72-.22.72-.5 0-.25-.01-1.08-.01-1.96-2.92.63-3.54-1.24-3.54-1.24-.48-1.21-1.17-1.54-1.17-1.54-.95-.65.07-.64.07-.64 1.06.07 1.61 1.08 1.61 1.08.94 1.61 2.46 1.14 3.06.87.09-.68.37-1.14.67-1.4-2.33-.26-4.78-1.16-4.78-5.19 0-1.15.41-2.09 1.08-2.82-.11-.27-.47-1.34.1-2.79 0 0 .88-.28 2.89 1.08a10.02 10.02 0 0 1 5.26 0c2.01-1.36 2.89-1.08 2.89-1.08.57 1.45.21 2.52.1 2.79.67.73 1.08 1.67 1.08 2.82 0 4.04-2.46 4.92-4.8 5.18.38.33.71.97.71 1.96 0 1.42-.01 2.56-.01 2.91 0 .28.19.61.73.5A10.51 10.51 0 0 0 22.5 12C22.5 6.2 17.8 1.5 12 1.5Z"
+      />
+    </Svg>
+  );
+}
+
 export function AboutUsScreen({navigation}: Props) {
   const {session} = useApp();
   const {contentTopPadding} = useHeaderMetrics();
-  const scrollViewRef = useRef<ScrollView>(null);
-  const {stageStyle, isTransitioning, triggerExitThen} = useScreenTransition({
-    scrollRef: scrollViewRef,
-  });
   const openUrl = (url: string) => {
-    Linking.openURL(url).catch(() => {});
+    const normalized = /^https?:\/\//i.test(url) ? url : `https://${url}`;
+    Linking.openURL(normalized).catch(() => {});
   };
 
   const handleBrandPress = () => {
     if (!session) {
       return;
     }
-    const targetRoute =
-      session.role === 'caretaker' ? 'CaretakerHome' : 'Home';
-    triggerExitThen(() => {
-      navigation.navigate(targetRoute, {scrollToTopAt: Date.now()});
-    });
+    const targetRoute = session.role === 'caretaker' ? 'CaretakerHome' : 'Home';
+    navigation.navigate(targetRoute, {scrollToTopAt: Date.now()});
   };
 
   return (
@@ -57,11 +93,11 @@ export function AboutUsScreen({navigation}: Props) {
       />
       <AmbientCanvasBackground />
 
-      <ScreenTransitionStage
-        stageStyle={stageStyle}
-        isTransitioning={isTransitioning}>
+      <ScreenTransitionEntry
+        duration={280}
+        translateYStart={6}
+        scaleStart={0.992}>
         <ScrollView
-          ref={scrollViewRef}
           contentContainerStyle={[
             styles.scrollContent,
             {paddingTop: contentTopPadding},
@@ -73,78 +109,93 @@ export function AboutUsScreen({navigation}: Props) {
             <AnimatedPressable
               disabled={!session}
               onPress={handleBrandPress}
-              transitionRole={session ? 'screen' : 'none'}
               style={styles.brandPressable}>
-            <AppLogo
-              size={88}
-              borderWidth={2}
-              borderColor={COLORS.primaryAccent}
-            />
-            <BrandWordmark
-              size={42}
-              lineHeight={48}
-              strokeWeight={0.8}
-              containerStyle={styles.brandTitleWrap}
-            />
-          </AnimatedPressable>
-          <Text style={styles.missionText}>
-            Built to give individuals living with asthma and respiratory
-            conditions calm, reliable air-quality guidance, medication alarms,
-            and emergency caretaker support.
-          </Text>
-        </Animated.View>
-
-        <Text style={styles.sectionLabel}>Creators</Text>
-
-        {CREATOR_PROFILES.map((creator, idx) => (
-          <Animated.View
-            key={creator.name}
-            entering={staggeredEntry(idx + 1)}
-            style={styles.creatorWrap}>
-            <AmbientSurface
-              backgroundColor={COLORS.tonalNeutral}
-              borderRadius={RADII.squircle}
-              style={styles.creatorSurface}>
-              <Text style={styles.creatorName}>{creator.name}</Text>
-              <Text style={styles.creatorRole}>{creator.role}</Text>
-
-              <View style={styles.linksContainer}>
-                <AnimatedPressable
-                  onPress={() => openUrl(creator.linkedinUrl)}
-                  style={styles.linkRow}
-                  testID={`about-linkedin-${creator.name}`}>
-                  <View style={styles.linkLeft}>
-                    <View style={styles.linkIconWrap}>
-                      <Briefcase size={16} color={COLORS.black} />
-                    </View>
-                    <Text style={styles.linkLabel}>LinkedIn</Text>
-                  </View>
-                  <ExternalLink size={16} color={COLORS.textMuted} />
-                </AnimatedPressable>
-
-                <AnimatedPressable
-                  onPress={() => openUrl(creator.githubUrl)}
-                  style={styles.linkRow}
-                  testID={`about-github-${creator.name}`}>
-                  <View style={styles.linkLeft}>
-                    <View style={styles.linkIconWrap}>
-                      <Code2 size={16} color={COLORS.black} />
-                    </View>
-                    <Text style={styles.linkLabel}>GitHub</Text>
-                  </View>
-                  <ExternalLink size={16} color={COLORS.textMuted} />
-                </AnimatedPressable>
-              </View>
-            </AmbientSurface>
+              <HeroFloatDepth amplitude={3.5} scaleRange={0.02}>
+                <AppLogo
+                  size={92}
+                  borderWidth={2}
+                  borderColor={COLORS.primaryAccent}
+                />
+              </HeroFloatDepth>
+              <BrandWordmark
+                size={44}
+                lineHeight={50}
+                strokeWeight={0.85}
+                containerStyle={styles.brandTitleWrap}
+              />
+            </AnimatedPressable>
+            <View style={styles.brandAccentBar} />
+            <Text style={styles.missionText}>
+              Built to give individuals living with asthma and respiratory
+              conditions calm, reliable air-quality guidance, medication alarms,
+              and emergency caregiver support.
+            </Text>
           </Animated.View>
-        ))}
+
+          <View style={styles.sectionDivider} />
+          <Text style={styles.sectionLabel}>Created By</Text>
+
+          {CREATOR_PROFILES.map((creator, idx) => {
+            const initials = creator.name
+              .split(/\s+/)
+              .filter(Boolean)
+              .slice(0, 2)
+              .map(part => part[0].toUpperCase())
+              .join('');
+            return (
+              <Animated.View
+                key={creator.name}
+                entering={staggeredEntry(idx + 1)}
+                style={[
+                  styles.creatorSection,
+                  idx < CREATOR_PROFILES.length - 1 && styles.creatorDivider,
+                ]}>
+                <View style={styles.creatorIdentityRow}>
+                  <View style={styles.monogramOrb}>
+                    <Text style={styles.monogramText}>{initials}</Text>
+                  </View>
+                  <View style={styles.creatorTitleCol}>
+                    <Text style={styles.creatorName}>{creator.name}</Text>
+                    <Text style={styles.creatorRole}>{creator.role}</Text>
+                  </View>
+                </View>
+
+                <View style={styles.linksRail}>
+                  <AnimatedPressable
+                    onPress={() => openUrl(creator.linkedinUrl)}
+                    style={styles.linkBlock}
+                    hitSlop={{top: 6, bottom: 6, left: 6, right: 6}}
+                    testID={`about-linkedin-${creator.name}`}>
+                    <View style={styles.linkHeaderRow}>
+                      <LinkedInLogoSvg size={20} />
+                      <Text style={styles.linkLabel}>LinkedIn</Text>
+                    </View>
+                    <Text style={styles.linkUrlText} selectable>
+                      {creator.linkedinDisplay}
+                    </Text>
+                  </AnimatedPressable>
+
+                  <AnimatedPressable
+                    onPress={() => openUrl(creator.githubUrl)}
+                    style={styles.linkBlock}
+                    hitSlop={{top: 6, bottom: 6, left: 6, right: 6}}
+                    testID={`about-github-${creator.name}`}>
+                    <View style={styles.linkHeaderRow}>
+                      <GitHubLogoSvg size={20} />
+                      <Text style={styles.linkLabel}>GitHub</Text>
+                    </View>
+                    <Text style={styles.linkUrlText} selectable>
+                      {creator.githubDisplay}
+                    </Text>
+                  </AnimatedPressable>
+                </View>
+              </Animated.View>
+            );
+          })}
         </ScrollView>
 
-        <StackHeader
-          title="About Us"
-          onBack={() => triggerExitThen(() => navigation.goBack())}
-        />
-      </ScreenTransitionStage>
+        <StackHeader title="About Us" onBack={() => navigation.goBack()} />
+      </ScreenTransitionEntry>
     </View>
   );
 }
@@ -161,7 +212,7 @@ const styles = StyleSheet.create({
   },
   brandHeader: {
     alignItems: 'center',
-    marginBottom: SPACING.xxl,
+    marginBottom: SPACING.xl,
   },
   brandPressable: {
     alignItems: 'center',
@@ -169,61 +220,101 @@ const styles = StyleSheet.create({
   brandTitleWrap: {
     marginTop: SPACING.md,
   },
+  brandAccentBar: {
+    width: 38,
+    height: 3,
+    borderRadius: RADII.full,
+    backgroundColor: COLORS.primaryAccent,
+    marginTop: SPACING.sm + 2,
+  },
   missionText: {
     ...TYPOGRAPHY.body,
     color: COLORS.textSecondary,
     textAlign: 'center',
-    marginTop: SPACING.sm,
-    maxWidth: 310,
+    marginTop: SPACING.md,
+    lineHeight: 22,
+    maxWidth: 316,
+  },
+  sectionDivider: {
+    height: 1,
+    backgroundColor: COLORS.hairline,
+    marginBottom: SPACING.xl,
   },
   sectionLabel: {
     ...TYPOGRAPHY.sectionHeadingLabel,
     textTransform: 'uppercase',
-    marginBottom: SPACING.md,
-  },
-  creatorWrap: {
     marginBottom: SPACING.lg,
   },
-  creatorSurface: {
-    padding: SPACING.xl,
+  creatorSection: {
+    paddingVertical: SPACING.sm,
+  },
+  creatorDivider: {
+    paddingBottom: SPACING.xl,
+    marginBottom: SPACING.xl,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.hairline,
+  },
+  creatorIdentityRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACING.md,
+    marginBottom: SPACING.md + 2,
+  },
+  monogramOrb: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: COLORS.tonalBlue,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  monogramText: {
+    ...TYPOGRAPHY.cardTitle,
+    fontFamily: FONT_FAMILIES.title,
+    fontSize: 16,
+    color: COLORS.black,
+  },
+  creatorTitleCol: {
+    flex: 1,
   },
   creatorName: {
     ...TYPOGRAPHY.sectionTitle,
-    fontSize: 20,
+    fontFamily: FONT_FAMILIES.title,
+    fontSize: 21,
   },
   creatorRole: {
     ...TYPOGRAPHY.caption,
     color: COLORS.textSecondary,
     marginTop: 2,
-    marginBottom: SPACING.lg,
   },
-  linksContainer: {
-    gap: SPACING.sm,
+  linksRail: {
+    marginLeft: 22,
+    paddingLeft: SPACING.lg + 4,
+    borderLeftWidth: 2,
+    borderLeftColor: COLORS.primaryAccent,
+    gap: SPACING.md + 2,
   },
-  linkRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    borderRadius: RADII.full,
-    paddingVertical: SPACING.sm + 2,
-    paddingHorizontal: SPACING.md,
-    backgroundColor: COLORS.white,
+  linkBlock: {
+    paddingVertical: 2,
   },
-  linkLeft: {
+  linkHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: SPACING.sm,
-  },
-  linkIconWrap: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
-    backgroundColor: COLORS.tonalBlue,
-    alignItems: 'center',
-    justifyContent: 'center',
   },
   linkLabel: {
-    ...TYPOGRAPHY.body,
+    ...TYPOGRAPHY.cardTitle,
+    fontFamily: FONT_FAMILIES.title,
+    fontSize: 16,
     color: COLORS.black,
+  },
+  linkUrlText: {
+    ...TYPOGRAPHY.body,
+    fontSize: 13.5,
+    lineHeight: 19,
+    color: '#0A66C2',
+    textDecorationLine: 'underline',
+    marginTop: 3,
+    paddingLeft: 28,
   },
 });

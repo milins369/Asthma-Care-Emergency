@@ -97,7 +97,7 @@ export async function caretakerLoginOnServer(input: {
     linkCode: input.linkCode.trim(),
   });
   if (!res.patient || !res.caretaker) {
-    throw new Error('Caretaker login response was incomplete.');
+    throw new Error('Caregiver login response was incomplete.');
   }
   return {patient: res.patient, caretaker: res.caretaker};
 }

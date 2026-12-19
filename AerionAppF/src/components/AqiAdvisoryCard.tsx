@@ -1,15 +1,9 @@
 import {Clock, RefreshCw, ShieldAlert, Wind} from 'lucide-react-native';
 import React, {useEffect, useRef, useState} from 'react';
-import {
-  ActivityIndicator,
-  Linking,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import {ActivityIndicator, Linking, StyleSheet, Text, View} from 'react-native';
 import Animated, {
   Easing,
+  cancelAnimation,
   useAnimatedStyle,
   useSharedValue,
   withRepeat,
@@ -27,9 +21,12 @@ import {
   TYPOGRAPHY,
   fluidLayout,
   smoothFadeIn,
+  useReducedMotion,
 } from '../theme/theme';
 import type {AqiAttribution, AqiCategory, AqiReading} from '../types/models';
 import {AmbientSurface} from './AmbientSurface';
+import {AnimatedPressable} from './AnimatedPressable';
+import {PopBadge, ShimmerBar, shimmerStyles} from './MotionPrimitives';
 
 export interface AqiAdvisoryCardProps {
   reading: AqiReading | null;
@@ -175,6 +172,7 @@ export function AqiAdvisoryCard({
   errorMessage = null,
   onRetry,
 }: AqiAdvisoryCardProps) {
+  const reduceMotion = useReducedMotion();
   const [displayedAqi, setDisplayedAqi] = useState(reading?.aqi ?? 0);
   const previousAqiRef = useRef(reading?.aqi ?? 0);
 
@@ -182,15 +180,21 @@ export function AqiAdvisoryCard({
   const scorePop = useSharedValue(1);
 
   useEffect(() => {
+    if (reduceMotion) {
+      cancelAnimation(glowScale);
+      glowScale.value = 1;
+      return;
+    }
     glowScale.value = withRepeat(
       withSequence(
-        withTiming(1.025, {duration: 1800, easing: Easing.inOut(Easing.sin)}),
-        withTiming(1, {duration: 1800, easing: Easing.inOut(Easing.sin)}),
+        withTiming(1.018, {duration: 1900, easing: Easing.inOut(Easing.sin)}),
+        withTiming(1, {duration: 1900, easing: Easing.inOut(Easing.sin)}),
       ),
       -1,
       false,
     );
-  }, [glowScale]);
+    return () => cancelAnimation(glowScale);
+  }, [glowScale, reduceMotion]);
 
   useEffect(() => {
     if (!reading) {
@@ -200,6 +204,12 @@ export function AqiAdvisoryCard({
     const startVal = previousAqiRef.current;
     const endVal = reading.aqi;
     previousAqiRef.current = endVal;
+
+    if (reduceMotion) {
+      scorePop.value = 1;
+      setDisplayedAqi(endVal);
+      return;
+    }
 
     scorePop.value = 0.88;
     scorePop.value = withSpring(1, MOTION.snappySpring);
@@ -225,7 +235,7 @@ export function AqiAdvisoryCard({
 
     tick();
     return () => clearTimeout(frameId);
-  }, [reading, scorePop]);
+  }, [reading, scorePop, reduceMotion]);
 
   const breathingStyle = useAnimatedStyle(() => ({
     transform: [{scale: glowScale.value}],
@@ -237,32 +247,59 @@ export function AqiAdvisoryCard({
 
   if (loading && !reading) {
     return (
-      <View style={styles.loadingRow}>
-        <ActivityIndicator size="small" color={COLORS.black} />
-        <Text style={styles.loadingText}>Reading live air quality...</Text>
-      </View>
+      <Animated.View
+        entering={smoothFadeIn}
+        style={shimmerStyles.cardSkeleton}
+        testID="aqi-loading-skeleton">
+        <View style={shimmerStyles.rowBetween}>
+          <ShimmerBar
+            width="32%"
+            height={12}
+            tintColor={COLORS.tonalBlueStrong}
+          />
+          <ShimmerBar width="22%" height={12} delayMs={120} />
+        </View>
+        <ShimmerBar
+          width="42%"
+          height={44}
+          borderRadius={RADII.lg}
+          tintColor={COLORS.tonalBlueStrong}
+          delayMs={80}
+        />
+        <ShimmerBar width="100%" height={8} delayMs={160} />
+        <View style={styles.loadingRowCompact}>
+          <ActivityIndicator size="small" color={COLORS.black} />
+          <Text style={styles.loadingText}>Reading live air quality...</Text>
+        </View>
+      </Animated.View>
     );
   }
 
   if (!reading) {
     return (
-      <View style={styles.emptyWrap} testID="aqi-unavailable-state">
+      <Animated.View
+        entering={smoothFadeIn}
+        style={styles.emptyWrap}
+        testID="aqi-unavailable-state">
         <View style={styles.emptyHeaderRow}>
-          <ShieldAlert size={18} color={COLORS.textSecondary} />
+          <PopBadge activeKey={errorMessage ?? 'empty'}>
+            <ShieldAlert size={18} color={COLORS.textSecondary} />
+          </PopBadge>
           <Text style={styles.loadingText}>
             {errorMessage || 'Select a city to view AQI and mask guidance.'}
           </Text>
         </View>
         {onRetry ? (
-          <TouchableOpacity
+          <AnimatedPressable
             onPress={onRetry}
+            scaleTo={0.94}
             style={styles.retryPill}
             testID="aqi-retry-btn">
             <RefreshCw size={13} color={COLORS.black} />
             <Text style={styles.retryText}>Retry</Text>
-          </TouchableOpacity>
+          </AnimatedPressable>
         ) : null}
-      </View>
+      </Animated.View>
     );
   }
 
@@ -343,10 +380,7 @@ export function AqiAdvisoryCard({
                   }
                 />
                 <Text
-                  style={[
-                    styles.pmText,
-                    isHazardous && styles.lightMutedText,
-                  ]}>
+                  style={[styles.pmText, isHazardous && styles.lightMutedText]}>
                   Main: {mainPollutantLabel}
                 </Text>
               </View>
@@ -500,10 +534,7 @@ export function AqiAdvisoryCard({
                 }
               />
               <Text
-                style={[
-                  styles.metaText,
-                  isHazardous && styles.lightMutedText,
-                ]}
+                style={[styles.metaText, isHazardous && styles.lightMutedText]}
                 numberOfLines={2}
                 testID="aqi-station-time">
                 {[reading.stationName || '', displayTimestamp, freshnessLabel]
@@ -539,6 +570,12 @@ export function AqiAdvisoryCard({
         </View>
       ) : null}
 
+      {reading.sourceNotice ? (
+        <Text style={styles.sourceNoticeText} testID="aqi-source-notice">
+          {reading.sourceNotice}
+        </Text>
+      ) : null}
+
       {showAttribution && attributions.length > 0 ? (
         <AqiAttributionFooter attributions={attributions} />
       ) : null}
@@ -549,6 +586,12 @@ export function AqiAdvisoryCard({
 const styles = StyleSheet.create({
   container: {
     marginTop: SPACING.sm,
+  },
+  loadingRowCompact: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: SPACING.sm,
+    paddingTop: 4,
   },
   loadingRow: {
     flexDirection: 'row',
@@ -625,6 +668,14 @@ const styles = StyleSheet.create({
     fontFamily: FONT_FAMILIES.title,
     fontSize: 19,
     lineHeight: 25,
+  },
+  sourceNoticeText: {
+    ...TYPOGRAPHY.caption,
+    fontSize: 10.5,
+    lineHeight: 14,
+    color: COLORS.textMuted,
+    marginTop: 5,
+    paddingHorizontal: 4,
   },
   externalAdvisoryWrap: {
     flexDirection: 'row',

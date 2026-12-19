@@ -48,6 +48,7 @@ jest.mock('react-native-svg', () => {
     Circle: MockSvg,
     Rect: MockSvg,
     Defs: MockSvg,
+    LinearGradient: MockSvg,
     RadialGradient: MockSvg,
     Stop: MockSvg,
     Line: MockSvg,

@@ -434,6 +434,84 @@ class AerionAudioModule(private val reactCtx: ReactApplicationContext) :
     }
 
     @ReactMethod
+    fun playRawAudio(rawName: String, promise: Promise) {
+        val cleanName = rawName.trim().lowercase()
+        if (cleanName.isBlank()) {
+            promise.resolve(false)
+            return
+        }
+
+        val resId = reactCtx.resources.getIdentifier(cleanName, "raw", reactCtx.packageName)
+        if (resId == 0) {
+            promise.reject("RAW_NOT_FOUND", "Bundled audio resource not found: $cleanName")
+            return
+        }
+
+        stopPlaybackInternal()
+        val settled = AtomicBoolean(false)
+
+        fun finish(completed: Boolean) {
+            if (settled.compareAndSet(false, true)) {
+                promise.resolve(completed)
+            }
+        }
+
+        try {
+            val afd = reactCtx.resources.openRawResourceFd(resId)
+            val mp = MediaPlayer()
+            mp.setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build(),
+            )
+            afd.use {
+                mp.setDataSource(it.fileDescriptor, it.startOffset, it.length)
+            }
+            mp.setOnCompletionListener {
+                synchronized(playbackLock) {
+                    playbackCancelCallback = null
+                    try {
+                        it.release()
+                    } catch (_: Exception) {
+                    }
+                    if (mediaPlayer === it) {
+                        mediaPlayer = null
+                    }
+                }
+                finish(true)
+            }
+            mp.setOnErrorListener { player, _, _ ->
+                synchronized(playbackLock) {
+                    playbackCancelCallback = null
+                    try {
+                        player.release()
+                    } catch (_: Exception) {
+                    }
+                    if (mediaPlayer === player) {
+                        mediaPlayer = null
+                    }
+                }
+                finish(false)
+                true
+            }
+
+            synchronized(playbackLock) {
+                mediaPlayer = mp
+                playbackCancelCallback = { finish(false) }
+            }
+
+            mp.prepare()
+            mp.start()
+        } catch (exc: Exception) {
+            stopPlaybackInternal()
+            if (settled.compareAndSet(false, true)) {
+                promise.reject("PLAY_RAW_ERROR", exc.message ?: "Audio playback failed.", exc)
+            }
+        }
+    }
+
+    @ReactMethod
     fun stopPlayback(promise: Promise) {
         stopPlaybackInternal()
         promise.resolve(true)

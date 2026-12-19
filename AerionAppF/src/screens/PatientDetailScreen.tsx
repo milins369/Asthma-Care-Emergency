@@ -1,15 +1,12 @@
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import {Lock} from 'lucide-react-native';
-import React, {useRef} from 'react';
+import React from 'react';
 import {ScrollView, StatusBar, StyleSheet, Text, View} from 'react-native';
 import Animated from 'react-native-reanimated';
 import {AmbientCanvasBackground} from '../components/AmbientCanvasBackground';
 import {AmbientSurface} from '../components/AmbientSurface';
+import {ScreenTransitionEntry} from '../components/ReusableSplashScreen';
 import {StackHeader, useHeaderMetrics} from '../components/ScreenHeaderBar';
-import {
-  ScreenTransitionStage,
-  useScreenTransition,
-} from '../components/TransitionStage';
 import {useApp} from '../context/AppContext';
 import type {RootStackParamList} from '../navigation/types';
 import {
@@ -26,10 +23,6 @@ type Props = NativeStackScreenProps<RootStackParamList, 'PatientDetail'>;
 export function PatientDetailScreen({navigation}: Props) {
   const {patient, session} = useApp();
   const {contentTopPadding} = useHeaderMetrics();
-  const scrollViewRef = useRef<ScrollView>(null);
-  const {stageStyle, isTransitioning, triggerExitThen} = useScreenTransition({
-    scrollRef: scrollViewRef,
-  });
   const patientName = resolveStructuredName(patient);
 
   const renderField = (label: string, value: string, isLast?: boolean) => (
@@ -60,15 +53,12 @@ export function PatientDetailScreen({navigation}: Props) {
       />
       <AmbientCanvasBackground />
 
-      <ScreenTransitionStage
-        stageStyle={stageStyle}
-        isTransitioning={isTransitioning}>
+      <ScreenTransitionEntry duration={280} translateYStart={6} scaleStart={0.992}>
         <ScrollView
-          ref={scrollViewRef}
           contentContainerStyle={[
-            styles.scrollContent,
-            {paddingTop: contentTopPadding},
-          ]}
+          styles.scrollContent,
+          {paddingTop: contentTopPadding},
+        ]}
         showsVerticalScrollIndicator={false}>
         <Animated.View entering={staggeredEntry(0)}>
           <AmbientSurface
@@ -137,11 +127,11 @@ export function PatientDetailScreen({navigation}: Props) {
         </Animated.View>
         </ScrollView>
 
-        <StackHeader
-          title="Patient's Detail"
-          onBack={() => triggerExitThen(() => navigation.goBack())}
-        />
-      </ScreenTransitionStage>
+      <StackHeader
+        title="Patient's Detail"
+        onBack={() => navigation.goBack()}
+      />
+      </ScreenTransitionEntry>
     </View>
   );
 }

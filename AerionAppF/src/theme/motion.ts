@@ -4,9 +4,16 @@ import {
   Easing,
   FadeIn,
   FadeInDown,
+  FadeInLeft,
+  FadeInRight,
+  FadeInUp,
   FadeOut,
+  FadeOutDown,
+  FadeOutUp,
   LinearTransition,
+  ReduceMotion,
   ZoomIn,
+  ZoomOut,
   type WithSpringConfig,
 } from 'react-native-reanimated';
 
@@ -47,9 +54,11 @@ export function useReducedMotion(): boolean {
   return reduced;
 }
 
+// Primary motion curves: energetic, crisp deceleration with smooth settle
 export const SPLASH_EASE_OUT = Easing.bezier(0.22, 1, 0.36, 1);
 export const SPLASH_EASE_IN = Easing.in(Easing.cubic);
-export const PRESS_EASE_OUT = Easing.out(Easing.ease);
+export const PRESS_EASE_OUT = Easing.out(Easing.quad);
+export const ENERGETIC_CURVE = Easing.bezier(0.16, 1, 0.3, 1);
 
 export const SPLASH_MOTION = {
   introDurationMs: 660,
@@ -69,79 +78,125 @@ export const SPLASH_MOTION = {
 } as const;
 
 export const TRANSITION_MOTION = {
-  pressScale: 0.97,
-  pressDurationMs: 100,
+  pressScale: 0.965,
+  pressInDurationMs: 90,
+  pressOutDurationMs: 160,
+  hoverScale: 1.015,
   hoverLiftY: -1,
   hoverDurationMs: 150,
-  screenOutDurationMs: 220,
-  screenOutTranslateY: -8,
-  screenInDurationMs: 380,
+  screenInDurationMs: 320,
   screenInTranslateY: 10,
+  tabFadeDurationMs: 240,
+  stepTransitionDurationMs: 260,
   stepPillDurationMs: 300,
-} as const;
-
-export const TRIGGER_BUTTON_MOTION = {
-  pressScale: 0.98,
-  pressInDurationMs: 90,
-  pressOutDurationMs: 120,
+  drawerOpenDurationMs: 280,
+  drawerCloseDurationMs: 210,
+  validationShakeDurationMs: 280,
 } as const;
 
 export const POPUP_MOTION = {
-  backdropInDurationMs: 240,
-  openDurationMs: 380,
-  openTranslateY: 10,
-  openScale: 0.96,
-  closeDurationMs: 220,
-  closeTranslateY: -8,
-  closeScale: 0.97,
+  backdropInDurationMs: 220,
+  openDurationMs: 290,
+  openTranslateY: 16,
+  openScale: 0.93,
+  closeDurationMs: 180,
+  closeTranslateY: 10,
+  closeScale: 0.96,
 } as const;
 
 export const MOTION = {
   snappySpring: {
-    damping: 15,
-    stiffness: 290,
+    damping: 16,
+    stiffness: 320,
     mass: 0.78,
+  } satisfies WithSpringConfig,
+
+  bouncyChipSpring: {
+    damping: 13,
+    stiffness: 360,
+    mass: 0.72,
   } satisfies WithSpringConfig,
 
   fluidSheetSpring: {
     damping: 22,
-    stiffness: 230,
-    mass: 0.9,
+    stiffness: 240,
+    mass: 0.88,
   } satisfies WithSpringConfig,
 
   gentleReveal: {
-    damping: 16,
-    stiffness: 165,
-    mass: 0.92,
+    damping: 18,
+    stiffness: 185,
+    mass: 0.9,
   } satisfies WithSpringConfig,
 
   elasticDockSpring: {
-    damping: 13,
-    stiffness: 210,
+    damping: 14,
+    stiffness: 215,
     mass: 0.85,
   } satisfies WithSpringConfig,
 
-  staggerStepMs: 55,
+  staggerStepMs: 50,
   pressScale: TRANSITION_MOTION.pressScale,
 } as const;
 
-export function staggeredEntry(index: number) {
-  return FadeInDown.delay(index * MOTION.staggerStepMs)
-    .springify()
-    .damping(MOTION.gentleReveal.damping)
-    .stiffness(MOTION.gentleReveal.stiffness);
+export function staggeredEntry(index: number, delayBaseMs: number = 0) {
+  return FadeInDown.delay(delayBaseMs + index * MOTION.staggerStepMs)
+    .duration(310)
+    .easing(ENERGETIC_CURVE)
+    .reduceMotion(ReduceMotion.System);
+}
+
+export function heroReveal(index: number = 0) {
+  return FadeInUp.delay(index * MOTION.staggerStepMs)
+    .duration(340)
+    .easing(ENERGETIC_CURVE)
+    .reduceMotion(ReduceMotion.System);
 }
 
 export function zoomPopEntry(index: number = 0) {
   return ZoomIn.delay(index * MOTION.staggerStepMs)
-    .springify()
-    .damping(14)
-    .stiffness(210);
+    .duration(300)
+    .easing(ENERGETIC_CURVE)
+    .reduceMotion(ReduceMotion.System);
+}
+
+export const zoomPopExit = ZoomOut.duration(160).reduceMotion(
+  ReduceMotion.System,
+);
+
+export function stepSlideEntry(direction: 1 | -1) {
+  const builder = direction >= 0 ? FadeInRight : FadeInLeft;
+  return builder
+    .duration(TRANSITION_MOTION.stepTransitionDurationMs)
+    .easing(ENERGETIC_CURVE)
+    .reduceMotion(ReduceMotion.System);
 }
 
 export const fluidLayout = LinearTransition.springify()
   .damping(MOTION.fluidSheetSpring.damping)
-  .stiffness(MOTION.fluidSheetSpring.stiffness);
+  .stiffness(MOTION.fluidSheetSpring.stiffness)
+  .reduceMotion(ReduceMotion.System);
 
-export const smoothFadeIn = FadeIn.duration(260);
-export const smoothFadeOut = FadeOut.duration(180);
+export const smoothFadeIn = FadeIn.duration(220)
+  .easing(SPLASH_EASE_OUT)
+  .reduceMotion(ReduceMotion.System);
+
+export const smoothFadeOut = FadeOut.duration(160).reduceMotion(
+  ReduceMotion.System,
+);
+
+export const bannerEnter = FadeInDown.duration(260)
+  .easing(ENERGETIC_CURVE)
+  .reduceMotion(ReduceMotion.System);
+
+export const bannerExit = FadeOutUp.duration(180).reduceMotion(
+  ReduceMotion.System,
+);
+
+export const tooltipEnter = FadeInUp.duration(220)
+  .easing(ENERGETIC_CURVE)
+  .reduceMotion(ReduceMotion.System);
+
+export const tooltipExit = FadeOutDown.duration(160).reduceMotion(
+  ReduceMotion.System,
+);

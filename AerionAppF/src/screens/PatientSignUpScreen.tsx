@@ -15,25 +15,25 @@ import {AerionDatePickerModal} from '../components/AerionDatePickerModal';
 import {AmbientCanvasBackground} from '../components/AmbientCanvasBackground';
 import {AmbientSurface} from '../components/AmbientSurface';
 import {AnimatedPressable} from '../components/AnimatedPressable';
+import {BrandWordmark} from '../components/BrandWordmark';
 import {FormInput} from '../components/FormInput';
 import {
   NameFieldsGroup,
   type NameFieldsErrorMap,
 } from '../components/NameFieldsGroup';
 import {PrimaryButton} from '../components/PrimaryButton';
+import {ScreenTransitionEntry} from '../components/ReusableSplashScreen';
 import {StackHeader, useHeaderMetrics} from '../components/ScreenHeaderBar';
-import {
-  ScreenTransitionStage,
-  useScreenTransition,
-} from '../components/TransitionStage';
 import {useApp} from '../context/AppContext';
 import {MAX_CARETAKERS, MIN_CARETAKERS} from '../data/constants';
+import {useAdaptiveKeyboardPadding} from '../hooks/useKeyboardInset';
 import type {RootStackParamList} from '../navigation/types';
 import {
   checkPhoneAvailableForSignup,
   registerGooglePatient,
   registerPatient,
 } from '../services/firebase';
+import {ValidationShakeView} from '../components/MotionPrimitives';
 import {
   COLORS,
   RADII,
@@ -41,6 +41,7 @@ import {
   TYPOGRAPHY,
   fluidLayout,
   smoothFadeIn,
+  smoothFadeOut,
   staggeredEntry,
 } from '../theme/theme';
 import type {Caretaker} from '../types/models';
@@ -94,10 +95,9 @@ export function PatientSignUpScreen({navigation, route}: Props) {
   const {setSessionAndPatient, isFirebaseLive, verifyLocationBeforeAuth} =
     useApp();
   const {contentTopPadding} = useHeaderMetrics();
+  const {contentBottomPadding, onKeyboardContainerLayout} =
+    useAdaptiveKeyboardPadding(SPACING.xxxl);
   const scrollViewRef = useRef<ScrollView>(null);
-  const {stageStyle, isTransitioning, triggerExitThen} = useScreenTransition({
-    scrollRef: scrollViewRef,
-  });
   const googlePrefill = route.params?.googlePrefill;
   const isGoogleSignUp = Boolean(googlePrefill);
 
@@ -236,15 +236,15 @@ export function PatientSignUpScreen({navigation, route}: Props) {
     caretakers.forEach((c, idx) => {
       const entryErr: CaretakerErrorMap = {};
       if (!c.firstName.trim()) {
-        entryErr.firstName = `Caretaker ${idx + 1} first name is required.`;
+        entryErr.firstName = `Caregiver ${idx + 1} first name is required.`;
       }
       if (!c.phone.trim()) {
-        entryErr.phone = `Caretaker ${idx + 1} phone is required.`;
+        entryErr.phone = `Caregiver ${idx + 1} phone is required.`;
       } else if (!isValidPhone(c.phone)) {
         entryErr.phone = 'Enter a valid phone number.';
       }
       if (!c.email.trim()) {
-        entryErr.email = `Caretaker ${idx + 1} email is required.`;
+        entryErr.email = `Caregiver ${idx + 1} email is required.`;
       } else if (!isValidEmail(c.email)) {
         entryErr.email = 'Enter a valid email address.';
       }
@@ -336,11 +336,9 @@ export function PatientSignUpScreen({navigation, route}: Props) {
               caretakers: preparedCaretakers,
             });
       setSessionAndPatient(session, patient);
-      triggerExitThen(() => {
-        navigation.reset({
-          index: 0,
-          routes: [{name: 'CompleteProfile'}],
-        });
+      navigation.reset({
+        index: 0,
+        routes: [{name: 'CompleteProfile'}],
       });
     } catch (err) {
       setErrors({
@@ -361,30 +359,42 @@ export function PatientSignUpScreen({navigation, route}: Props) {
       />
       <AmbientCanvasBackground />
 
-      <ScreenTransitionStage
-        stageStyle={stageStyle}
-        isTransitioning={isTransitioning}>
+      <ScreenTransitionEntry duration={280} translateYStart={6} scaleStart={0.99}>
         <KeyboardAvoidingView
           style={styles.flex}
+          onLayout={onKeyboardContainerLayout}
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <ScrollView
             ref={scrollViewRef}
             contentContainerStyle={[
               styles.scrollContent,
-              {paddingTop: contentTopPadding},
+              {
+                paddingTop: contentTopPadding,
+                paddingBottom: contentBottomPadding,
+              },
             ]}
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}>
           <Animated.View entering={staggeredEntry(0)}>
-            <Text style={styles.heroTitle}>
-              {isGoogleSignUp
-                ? 'Complete Google Registration'
-                : 'Create your Aerion profile'}
-            </Text>
+            {isGoogleSignUp ? (
+              <Text style={styles.heroTitle}>Complete Google Registration</Text>
+            ) : (
+              <View style={styles.heroBrandRow}>
+                <Text style={styles.heroTitle}>Create your </Text>
+                <BrandWordmark
+                  inline
+                  size={27}
+                  lineHeight={33}
+                  strokeWeight={0.75}
+                  containerStyle={styles.heroInlineBrandWrap}
+                />
+                <Text style={styles.heroTitle}> profile</Text>
+              </View>
+            )}
             <Text style={styles.heroSubtitle}>
               {isGoogleSignUp
-                ? 'Google account verified — complete your phone, DOB, and optional caretaker details below.'
-                : 'Enter your details below and optionally link 0 to 4 caretakers.'}
+                ? 'Google account verified — complete your phone, DOB, and optional caregiver details below.'
+                : 'Enter your details below and optionally link 0 to 4 caregivers.'}
             </Text>
           </Animated.View>
 
@@ -445,7 +455,6 @@ export function PatientSignUpScreen({navigation, route}: Props) {
               <Text style={styles.dobLabel}>Date of Birth (YYYY-MM-DD)</Text>
               <AnimatedPressable
                 onPress={() => setShowDobPicker(true)}
-                transitionRole="popup"
                 style={[
                   styles.dobPill,
                   errors.dob && styles.dobPillError,
@@ -465,6 +474,7 @@ export function PatientSignUpScreen({navigation, route}: Props) {
               {errors.dob ? (
                 <Animated.Text
                   entering={smoothFadeIn}
+                  exiting={smoothFadeOut}
                   style={styles.inlineErrorText}>
                   {errors.dob}
                 </Animated.Text>
@@ -500,15 +510,15 @@ export function PatientSignUpScreen({navigation, route}: Props) {
 
           <View style={styles.hairline} />
 
-          {/* Caretaker Section */}
+          {/* Caregiver Section */}
           <Animated.View
             entering={staggeredEntry(2)}
             style={styles.caretakerHeaderBlock}>
             <Text style={styles.sectionTitle}>
-              Add Caretaker's Details (Optional)
+              Add Caregiver's Details (Optional)
             </Text>
             <Text style={styles.helperSubtitle}>
-              (0 caretakers is completely okay, up to 4 max. Each caretaker
+              (0 caregivers is completely okay, up to 4 max. Each caregiver
               receives their own unique Patient Link Code.)
             </Text>
           </Animated.View>
@@ -528,14 +538,14 @@ export function PatientSignUpScreen({navigation, route}: Props) {
                   style={styles.caretakerSurface}>
                   <View style={styles.caretakerTop}>
                     <Text style={styles.caretakerSubheader}>
-                      Caretaker {index + 1}
+                      Caregiver {index + 1}
                     </Text>
                     <AnimatedPressable
                       onPress={() => handleRemoveCaretaker(index)}
                       style={styles.removePill}
                       testID={`remove-caretaker-${index + 1}`}
                       accessibilityRole="button"
-                      accessibilityLabel={`Remove Caretaker ${index + 1}`}>
+                      accessibilityLabel={`Remove Caregiver ${index + 1}`}>
                       <Trash2 size={14} color={COLORS.black} />
                       <Text style={styles.removeText}>Remove</Text>
                     </AnimatedPressable>
@@ -566,7 +576,7 @@ export function PatientSignUpScreen({navigation, route}: Props) {
 
                   <FormInput
                     label="Phone Number"
-                    placeholder="Caretaker phone number"
+                    placeholder="Caregiver phone number"
                     value={caretaker.phone}
                     onChangeText={v => updateCaretakerField(index, 'phone', v)}
                     error={ctErr?.phone}
@@ -576,7 +586,7 @@ export function PatientSignUpScreen({navigation, route}: Props) {
 
                   <FormInput
                     label="Email"
-                    placeholder="Caretaker email address"
+                    placeholder="Caregiver email address"
                     value={caretaker.email}
                     onChangeText={v => updateCaretakerField(index, 'email', v)}
                     error={ctErr?.email}
@@ -598,20 +608,23 @@ export function PatientSignUpScreen({navigation, route}: Props) {
               <Plus size={18} color={COLORS.black} />
               <Text style={styles.addAnotherText}>
                 {caretakers.length === 0
-                  ? 'Add Caretaker (Optional)'
-                  : 'Add Another Caretaker'}
+                  ? 'Add Caregiver (Optional)'
+                  : 'Add Another Caregiver'}
               </Text>
             </AnimatedPressable>
           ) : null}
 
-          {errors.general ? (
-            <Animated.Text
-              entering={smoothFadeIn}
-              style={styles.inlineErrorText}
-              testID="signup-error-banner">
-              {errors.general}
-            </Animated.Text>
-          ) : null}
+          <ValidationShakeView triggerKey={errors.general}>
+            {errors.general ? (
+              <Animated.Text
+                entering={smoothFadeIn}
+                exiting={smoothFadeOut}
+                style={styles.inlineErrorText}
+                testID="signup-error-banner">
+                {errors.general}
+              </Animated.Text>
+            ) : null}
+          </ValidationShakeView>
 
           <PrimaryButton
             title="Create Account"
@@ -622,13 +635,10 @@ export function PatientSignUpScreen({navigation, route}: Props) {
             testID="signup-submit-btn"
           />
           </ScrollView>
-        </KeyboardAvoidingView>
+      </KeyboardAvoidingView>
 
-        <StackHeader
-          title="Sign Up"
-          onBack={() => triggerExitThen(() => navigation.goBack())}
-        />
-      </ScreenTransitionStage>
+      <StackHeader title="Sign Up" onBack={() => navigation.goBack()} />
+      </ScreenTransitionEntry>
 
       <AerionDatePickerModal
         visible={showDobPicker}
@@ -655,6 +665,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: SPACING.xl,
     paddingTop: SPACING.md,
     paddingBottom: SPACING.xxxl,
+  },
+  heroBrandRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+  },
+  heroInlineBrandWrap: {
+    alignSelf: 'center',
   },
   heroTitle: {
     ...TYPOGRAPHY.heroTitle,

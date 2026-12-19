@@ -2,9 +2,7 @@ import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import {
   AlarmClock,
   ArrowLeft,
-  Bell,
   BellRing,
-  Clock,
   Plus,
   Repeat,
   Trash2,
@@ -18,9 +16,13 @@ import {
   StyleSheet,
   Switch,
   Text,
-  TouchableOpacity,
+  useWindowDimensions,
   View,
 } from 'react-native';
+import {
+  HeroFloatDepth,
+  ValidationShakeView,
+} from '../components/MotionPrimitives';
 import Animated from 'react-native-reanimated';
 import {AerionAlertModal} from '../components/AerionAlertModal';
 import {
@@ -44,18 +46,16 @@ import {
 } from '../components/CustomBottomBar';
 import {FormInput} from '../components/FormInput';
 import {PrimaryButton} from '../components/PrimaryButton';
+import {ScreenTransitionEntry} from '../components/ReusableSplashScreen';
 import {
   DashboardTopBar,
   useHeaderMetrics,
 } from '../components/ScreenHeaderBar';
 import {SideDrawer, type DrawerDestination} from '../components/SideDrawer';
 import {AnimatedPopupModal} from '../components/TransitionModal';
-import {
-  ScreenTransitionStage,
-  useScreenTransition,
-} from '../components/TransitionStage';
 import {useApp} from '../context/AppContext';
 import {MEDICATION_DOSAGE_TYPES} from '../data/constants';
+import {useKeyboardHeight} from '../hooks/useKeyboardInset';
 import type {RootStackParamList} from '../navigation/types';
 import {
   checkAlarmPermissions,
@@ -70,13 +70,14 @@ import {
   SHADOWS,
   SPACING,
   TYPOGRAPHY,
+  bannerEnter,
+  bannerExit,
   fluidLayout,
   smoothFadeIn,
   staggeredEntry,
 } from '../theme/theme';
 import type {
   MedicationItem,
-  MedicationReminderType,
   MedicationRepeatMode,
 } from '../types/models';
 import {
@@ -94,10 +95,8 @@ type Props = NativeStackScreenProps<RootStackParamList, 'Medications'>;
 export function MedicationsScreen({navigation}: Props) {
   const {patient, session, updateMedications, signOut} = useApp();
   const {contentTopPadding} = useHeaderMetrics();
+  const {height: windowHeight} = useWindowDimensions();
   const scrollViewRef = useRef<ScrollView>(null);
-  const {stageStyle, isTransitioning, triggerExitThen} = useScreenTransition({
-    scrollRef: scrollViewRef,
-  });
   const isCaretaker = session?.role === 'caretaker';
   const homeRoute = isCaretaker ? 'CaretakerHome' : 'Home';
   const medications = patient?.medications ?? [];
@@ -110,8 +109,6 @@ export function MedicationsScreen({navigation}: Props) {
   const [dosageType, setDosageType] = useState<string>(
     MEDICATION_DOSAGE_TYPES[0],
   );
-  const [reminderType, setReminderType] =
-    useState<MedicationReminderType>('alarm');
   const [repeatMode, setRepeatMode] = useState<MedicationRepeatMode>('daily');
   const [repeatDays, setRepeatDays] = useState<number[]>(() => [
     new Date().getDay(),
@@ -122,6 +119,8 @@ export function MedicationsScreen({navigation}: Props) {
   const [formError, setFormError] = useState<string | null>(null);
   const [scheduleError, setScheduleError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const keyboardHeight = useKeyboardHeight(modalVisible);
+  const needsCompactScrollFallback = windowHeight < 560 || keyboardHeight > 0;
   const [permStatus, setPermStatus] = useState<AlarmPermissionStatus | null>(
     null,
   );
@@ -161,7 +160,6 @@ export function MedicationsScreen({navigation}: Props) {
     setEditingId(null);
     setMedName('');
     setDosageType(MEDICATION_DOSAGE_TYPES[0]);
-    setReminderType('alarm');
     setRepeatMode('daily');
     setRepeatDays([new Date().getDay()]);
     setTimeDate(initial);
@@ -176,7 +174,6 @@ export function MedicationsScreen({navigation}: Props) {
     setEditingId(item.id);
     setMedName(item.name);
     setDosageType(item.dosageType);
-    setReminderType(item.reminderType ?? 'alarm');
     setRepeatMode(item.repeatMode ?? 'daily');
     setRepeatDays(
       item.repeatDays && item.repeatDays.length > 0
@@ -237,7 +234,7 @@ export function MedicationsScreen({navigation}: Props) {
                 name: medName.trim(),
                 dosageType,
                 time: time24,
-                reminderType,
+                reminderType: 'alarm',
                 repeatMode,
                 ...(cleanDays ? {repeatDays: cleanDays} : {repeatDays: undefined}),
               }
@@ -250,7 +247,7 @@ export function MedicationsScreen({navigation}: Props) {
           dosageType,
           time: time24,
           isEnabled: true,
-          reminderType,
+          reminderType: 'alarm',
           repeatMode,
           ...(cleanDays ? {repeatDays: cleanDays} : {}),
         };
@@ -299,49 +296,36 @@ export function MedicationsScreen({navigation}: Props) {
 
   const handleBottomTab = (tab: BottomTabKey) => {
     if (tab === 'Medications') {
-      triggerExitThen(() => navigation.navigate('Home'));
+      navigation.navigate('Home');
     } else if (tab === 'Tab2') {
-      triggerExitThen(() => {
-        navigation.navigate('PlaceholderTab', {
-          tabNumber: 2,
-          title: 'Respiratory Vitals',
-          subtitle:
-            'Peak flow readings and daily breathing trends will appear here.',
-        });
+      navigation.navigate('PlaceholderTab', {
+        tabNumber: 2,
+        title: 'Respiratory Vitals',
+        subtitle:
+          'Peak flow readings and daily breathing trends will appear here.',
       });
     } else if (tab === 'Tab3') {
-      triggerExitThen(() => {
-        navigation.navigate('PlaceholderTab', {
-          tabNumber: 3,
-          title: 'Trigger Log',
-          subtitle:
-            'Symptom diary and environmental trigger correlation tools coming soon.',
-        });
-      });
+      navigation.navigate('Breathwork');
     } else {
-      triggerExitThen(() => {
-        navigation.navigate('FaqChat');
-      });
+      navigation.navigate('FaqChat');
     }
   };
 
   const handleCaretakerTab = (tab: CaretakerTabKey) => {
     if (tab === 'Dashboard') {
-      triggerExitThen(() => navigation.navigate('CaretakerHome'));
+      navigation.navigate('CaretakerHome');
     }
   };
 
   const handleDrawerNavigate = (dest: DrawerDestination) => {
-    triggerExitThen(() => navigation.navigate(dest));
+    navigation.navigate(dest);
   };
 
-  const handleSignOut = () => {
-    triggerExitThen(async () => {
-      await signOut();
-      navigation.reset({
-        index: 0,
-        routes: [{name: 'SplashRole', params: {skipAnimation: true}}],
-      });
+  const handleSignOut = async () => {
+    await signOut();
+    navigation.reset({
+      index: 0,
+      routes: [{name: 'SplashRole', params: {skipAnimation: true}}],
     });
   };
 
@@ -358,9 +342,7 @@ export function MedicationsScreen({navigation}: Props) {
         barStyle="dark-content"
       />
       <DrawerScaleContainer isDrawerOpen={drawerOpen}>
-        <ScreenTransitionStage
-          stageStyle={stageStyle}
-          isTransitioning={isTransitioning}>
+        <ScreenTransitionEntry duration={280} translateYStart={6}>
           <View style={styles.safeArea}>
             <ScrollView
               ref={scrollViewRef}
@@ -371,155 +353,148 @@ export function MedicationsScreen({navigation}: Props) {
               ]}
               showsVerticalScrollIndicator={false}>
               <AnimatedPressable
+                captureOrigin={false}
                 onPress={() =>
-                  triggerExitThen(() =>
-                    navigation.navigate(homeRoute, {scrollToTopAt: Date.now()}),
-                  )
+                  navigation.navigate(homeRoute, {scrollToTopAt: Date.now()})
                 }
-                transitionRole="screen"
                 style={styles.backToDashPill}>
-                <ArrowLeft size={15} color={COLORS.black} />
+                <ArrowLeft size={16} color={COLORS.black} strokeWidth={2.3} />
                 <Text style={styles.backToDashText}>Dashboard</Text>
               </AnimatedPressable>
 
-            <Animated.View
-              entering={staggeredEntry(0)}
-              style={styles.titleBlock}>
-              <Text style={styles.pageTitle}>Inhaler & Medication Alerts</Text>
-              {isCaretaker ? (
-                <Text style={styles.pageSubtitle}>
-                  Alarms you set here sync automatically to {patientFirstName}'s
-                  device.
-                </Text>
-              ) : null}
-            </Animated.View>
+              <Animated.View
+                entering={staggeredEntry(0)}
+                style={styles.titleBlock}>
+                <Text style={styles.pageTitle}>Medication Alarms</Text>
+                {isCaretaker ? (
+                  <Text style={styles.pageSubtitle}>
+                    Alarms you set here sync automatically to {patientFirstName}'s
+                    device.
+                  </Text>
+                ) : null}
+              </Animated.View>
 
-            {needsPermissionBanner ? (
+              {needsPermissionBanner ? (
+                <Animated.View entering={bannerEnter} exiting={bannerExit}>
+                  <AmbientSurface
+                    backgroundColor={COLORS.warmAlert}
+                    borderRadius={RADII.lg}
+                    style={styles.permissionBanner}>
+                    <BellRing size={18} color={COLORS.black} />
+                    <View style={styles.permissionTextWrap}>
+                      <Text style={styles.permissionTitle}>
+                        Alarm Permission Needed
+                      </Text>
+                      <Text style={styles.permissionBody}>
+                        {!permStatus?.notificationsGranted
+                          ? 'Allow background alarm alerts so medication alarms appear reliably.'
+                          : 'Allow exact alarms so medication alarms ring strictly on time.'}
+                      </Text>
+                    </View>
+                    <AnimatedPressable
+                      onPress={() => {
+                        const target = !permStatus?.notificationsGranted
+                          ? 'notification'
+                          : 'alarm';
+                        openExactAlarmSettings(target).catch(() => {});
+                      }}
+                      scaleTo={0.94}
+                      style={styles.permissionAction}>
+                      <Text style={styles.permissionActionText}>Settings</Text>
+                    </AnimatedPressable>
+                  </AmbientSurface>
+                </Animated.View>
+              ) : null}
+
               <Animated.View entering={staggeredEntry(1)}>
-                <AmbientSurface
-                  backgroundColor={COLORS.warmAlert}
-                  borderRadius={RADII.lg}
-                  style={styles.permissionBanner}>
-                  <BellRing size={18} color={COLORS.black} />
-                  <View style={styles.permissionTextWrap}>
-                    <Text style={styles.permissionTitle}>
-                      {!permStatus?.notificationsGranted
-                        ? 'Notification Permission Needed'
-                        : 'Exact Alarm Permission Needed'}
+                <AnimatedPressable
+                  onPress={openAddModal}
+                  style={styles.heroAddBtn}
+                  testID="add-medication-btn"
+                  accessibilityRole="button"
+                  accessibilityLabel="Add Medication Alarm">
+                  <View style={styles.heroAddIconOrb}>
+                    <Plus size={18} color={COLORS.black} strokeWidth={2.5} />
+                  </View>
+                  <View style={styles.heroAddTextWrap}>
+                    <Text style={styles.heroAddTitle}>
+                      Add Medication Alarm
                     </Text>
-                    <Text style={styles.permissionBody}>
-                      {!permStatus?.notificationsGranted
-                        ? 'Enable notifications so inhaler alarms & reminders appear reliably.'
-                        : 'Allow exact alarms so inhaler reminders ring strictly on time.'}
+                    <Text style={styles.heroAddSub}>
+                      Single, Daily, or Weekly • Rings Even When Muted
                     </Text>
                   </View>
-                  <TouchableOpacity
-                    onPress={() => {
-                      const target = !permStatus?.notificationsGranted
-                        ? 'notification'
-                        : 'alarm';
-                      openExactAlarmSettings(target).catch(() => {});
-                    }}
-                    style={styles.permissionAction}>
-                    <Text style={styles.permissionActionText}>Settings</Text>
-                  </TouchableOpacity>
-                </AmbientSurface>
+                </AnimatedPressable>
               </Animated.View>
-            ) : null}
 
-            <Animated.View entering={staggeredEntry(1)}>
-              <AnimatedPressable
-                transitionRole="popup"
-                onPress={openAddModal}
-                style={styles.heroAddBtn}
-                testID="add-medication-btn"
-                accessibilityRole="button"
-                accessibilityLabel="Add Inhaler or Medication">
-                <View style={styles.heroAddIconOrb}>
-                  <Plus size={18} color={COLORS.black} strokeWidth={2.5} />
-                </View>
-                <View style={styles.heroAddTextWrap}>
-                  <Text style={styles.heroAddTitle}>
-                    Add Inhaler or Medication
-                  </Text>
-                  <Text style={styles.heroAddSub}>
-                    Set Alarm or Notification • Single, Daily, or Weekly
-                  </Text>
-                </View>
-              </AnimatedPressable>
-            </Animated.View>
-
-            {medications.length === 0 ? (
-              <Animated.View entering={staggeredEntry(2)}>
-                <AmbientSurface
-                  backgroundColor={COLORS.tonalNeutral}
-                  borderRadius={RADII.squircle}
-                  style={styles.emptySurface}>
-                  <AlarmClock
-                    size={34}
-                    color={COLORS.textMuted}
-                    strokeWidth={1.6}
-                  />
-                  <Text style={styles.emptyTitle}>No medication alarms yet</Text>
-                  <Text style={styles.emptyBody}>
-                    Schedule your controller or rescue inhaler reminders above.
-                  </Text>
-                </AmbientSurface>
-              </Animated.View>
-            ) : (
-              <View style={styles.listContainer}>
-                {medications.map((med, idx) => (
-                  <Animated.View
-                    key={med.id}
-                    entering={staggeredEntry(idx + 2)}
-                    layout={fluidLayout}
-                    testID={`medication-card-${med.id}`}>
-                    <AmbientSurface
-                      backgroundColor={
-                        med.isEnabled
-                          ? COLORS.tonalBlue
-                          : COLORS.tonalNeutral
-                      }
-                      borderRadius={RADII.squircle}
-                      style={[
-                        styles.medRowSurface,
-                        !med.isEnabled && styles.medDisabled,
-                      ]}>
-                      <AnimatedPressable
-                        onPress={() => openEditModal(med)}
-                        transitionRole="popup"
-                        style={styles.medMain}>
-                        <View style={styles.medTimeRow}>
-                          {(med.reminderType ?? 'alarm') === 'notification' ? (
-                            <Bell size={16} color={COLORS.black} />
-                          ) : (
-                            <Clock size={16} color={COLORS.black} />
-                          )}
-                          <Text style={styles.medTimeText}>
-                            {formatTime24To12(med.time)}
-                          </Text>
-                          <View style={styles.dosageBadge}>
-                            <Text style={styles.dosageBadgeText}>
-                              {(med.reminderType ?? 'alarm') === 'notification'
-                                ? 'Notification'
-                                : 'Alarm'}
+              {medications.length === 0 ? (
+                <Animated.View entering={staggeredEntry(2)}>
+                  <AmbientSurface
+                    backgroundColor={COLORS.tonalNeutral}
+                    borderRadius={RADII.squircle}
+                    style={styles.emptySurface}>
+                    <HeroFloatDepth amplitude={4} durationMs={3200}>
+                      <AlarmClock
+                        size={34}
+                        color={COLORS.textMuted}
+                        strokeWidth={1.6}
+                      />
+                    </HeroFloatDepth>
+                    <Text style={styles.emptyTitle}>No medication alarms yet</Text>
+                    <Text style={styles.emptyBody}>
+                      Schedule your controller or rescue inhaler alarms above.
+                    </Text>
+                  </AmbientSurface>
+                </Animated.View>
+              ) : (
+                <View style={styles.listContainer}>
+                  {medications.map((med, idx) => (
+                    <Animated.View
+                      key={med.id}
+                      entering={staggeredEntry(idx + 2)}
+                      layout={fluidLayout}
+                      testID={`medication-card-${med.id}`}>
+                      <AmbientSurface
+                        backgroundColor={
+                          med.isEnabled
+                            ? COLORS.tonalBlue
+                            : COLORS.tonalNeutral
+                        }
+                        borderRadius={RADII.squircle}
+                        style={[
+                          styles.medRowSurface,
+                          !med.isEnabled && styles.medDisabled,
+                        ]}>
+                        <AnimatedPressable
+                          onPress={() => openEditModal(med)}
+                          style={styles.medMain}>
+                          <View style={styles.medTimeRow}>
+                            <AlarmClock
+                              size={17}
+                              color={COLORS.black}
+                              strokeWidth={2.1}
+                            />
+                            <Text style={styles.medTimeText}>
+                              {formatTime24To12(med.time)}
+                            </Text>
+                            <View style={styles.dosageBadge}>
+                              <Text style={styles.dosageBadgeText}>Alarm</Text>
+                            </View>
+                          </View>
+                          <Text style={styles.medName}>{med.name}</Text>
+                          <View style={styles.medMetaRow}>
+                            <Text style={styles.medMetaText}>
+                              {med.dosageType}
+                            </Text>
+                            <Text style={styles.medMetaDot}>•</Text>
+                            <Text style={styles.medMetaSchedule}>
+                              {formatRepeatScheduleLabel(
+                                med.repeatMode,
+                                med.repeatDays,
+                              )}
                             </Text>
                           </View>
-                        </View>
-                        <Text style={styles.medName}>{med.name}</Text>
-                        <View style={styles.medMetaRow}>
-                          <Text style={styles.medMetaText}>
-                            {med.dosageType}
-                          </Text>
-                          <Text style={styles.medMetaDot}>•</Text>
-                          <Text style={styles.medMetaText}>
-                            {formatRepeatScheduleLabel(
-                              med.repeatMode,
-                              med.repeatDays,
-                            )}
-                          </Text>
-                        </View>
-                      </AnimatedPressable>
+                        </AnimatedPressable>
 
                       <View style={styles.medControls}>
                         <Switch
@@ -534,7 +509,6 @@ export function MedicationsScreen({navigation}: Props) {
                         />
                         <AnimatedPressable
                           onPress={() => handleDeleteMedication(med)}
-                          transitionRole="popup"
                           style={styles.deleteBtn}
                           hitSlop={{top: 8, bottom: 8, left: 8, right: 8}}
                           testID={`medication-delete-${med.id}`}>
@@ -564,30 +538,27 @@ export function MedicationsScreen({navigation}: Props) {
 
           <DashboardTopBar
             onMenuPress={() => setDrawerOpen(true)}
-            brandNavigatesScreen
             onBrandPress={() =>
-              triggerExitThen(() =>
-                navigation.navigate(homeRoute, {scrollToTopAt: Date.now()}),
-              )
+              navigation.navigate(homeRoute, {scrollToTopAt: Date.now()})
             }
           />
           </View>
-        </ScreenTransitionStage>
+        </ScreenTransitionEntry>
       </DrawerScaleContainer>
 
-      {/* Glass-Backed Add / Edit Reminder Modal */}
+      {/* Glass-Backed Single-Screen Add / Edit Alarm Modal (scrolls automatically when compact or keyboard active) */}
       <AnimatedPopupModal
         visible={modalVisible}
+        containerStyle={styles.modalContainerCompact}
         onRequestClose={() => setModalVisible(false)}
         onBackdropPress={() => setModalVisible(false)}>
         <View style={styles.modalCard}>
           <View style={styles.modalHeader}>
             <Text style={styles.modalTitle}>
-              {editingId ? 'Edit Reminder' : 'New Medication Reminder'}
+              {editingId ? 'Edit Alarm' : 'New Medication Alarm'}
             </Text>
             <AnimatedPressable
               onPress={() => setModalVisible(false)}
-              transitionRole="popup"
               style={styles.modalCloseBtn}
               hitSlop={{top: 8, bottom: 8, left: 8, right: 8}}
               accessibilityRole="button"
@@ -596,200 +567,171 @@ export function MedicationsScreen({navigation}: Props) {
             </AnimatedPressable>
           </View>
 
-          <ScrollView
-            showsVerticalScrollIndicator={false}
-            keyboardShouldPersistTaps="handled"
-            nestedScrollEnabled
-            contentContainerStyle={styles.modalScrollContent}>
-            <FormInput
-              label="Inhaler / Medication Name"
-              placeholder="e.g. Budesonide Controller"
-              value={medName}
-              onChangeText={v => {
-                setMedName(v);
-                setFormError(null);
-              }}
-              error={formError ?? undefined}
-              testID="med-name-input"
-            />
-
-            <Text style={styles.fieldLabel}>Alert Style</Text>
-            <View style={styles.typeSegmentedRow}>
-              <AnimatedPressable
-                onPress={() => setReminderType('alarm')}
-                style={[
-                  styles.typeOptionPill,
-                  reminderType === 'alarm' && styles.typeOptionSelected,
-                ]}
-                testID="reminder-type-alarm">
-                <AlarmClock
-                  size={16}
-                  color={
-                    reminderType === 'alarm'
-                      ? COLORS.black
-                      : COLORS.textSecondary
-                  }
+          {(() => {
+            const modalBodyContent = (
+              <>
+                <FormInput
+                  compact
+                  boldLabel
+                  label="Inhaler / Medication Name"
+                  placeholder="e.g. Budesonide Controller"
+                  value={medName}
+                  onChangeText={v => {
+                    setMedName(v);
+                    setFormError(null);
+                  }}
+                  error={formError ?? undefined}
+                  testID="med-name-input"
                 />
-                <Text
-                  style={[
-                    styles.typeOptionText,
-                    reminderType === 'alarm' && styles.typeOptionTextSelected,
-                  ]}>
-                  Alarm
-                </Text>
-              </AnimatedPressable>
 
-              <AnimatedPressable
-                onPress={() => setReminderType('notification')}
-                style={[
-                  styles.typeOptionPill,
-                  reminderType === 'notification' && styles.typeOptionSelected,
-                ]}
-                testID="reminder-type-notification">
-                <Bell
-                  size={16}
-                  color={
-                    reminderType === 'notification'
-                      ? COLORS.black
-                      : COLORS.textSecondary
-                  }
-                />
-                <Text
-                  style={[
-                    styles.typeOptionText,
-                    reminderType === 'notification' &&
-                      styles.typeOptionTextSelected,
-                  ]}>
-                  Notification
-                </Text>
-              </AnimatedPressable>
-            </View>
-
-            <Text style={styles.fieldLabel}>Medication Type</Text>
-            <View style={styles.dosageGrid}>
-              {MEDICATION_DOSAGE_TYPES.map(type => {
-                const selected = dosageType === type;
-                return (
-                  <AnimatedPressable
-                    key={type}
-                    onPress={() => setDosageType(type)}
-                    style={[
-                      styles.dosageChip,
-                      selected && styles.dosageChipSelected,
-                    ]}>
-                    <Text
-                      style={[
-                        styles.dosageChipText,
-                        selected && styles.dosageChipTextSelected,
-                      ]}>
-                      {type}
-                    </Text>
-                  </AnimatedPressable>
-                );
-              })}
-            </View>
-
-            <Text style={styles.fieldLabel}>Repeat Schedule</Text>
-            <View style={styles.repeatSegmentedRow}>
-              {(
-                [
-                  {key: 'once', label: 'Single'},
-                  {key: 'daily', label: 'Daily'},
-                  {key: 'weekly', label: 'Weekly'},
-                ] as const
-              ).map(option => {
-                const selected = repeatMode === option.key;
-                return (
-                  <AnimatedPressable
-                    key={option.key}
-                    onPress={() => {
-                      setRepeatMode(option.key);
-                      setScheduleError(null);
-                      if (option.key === 'weekly' && repeatDays.length === 0) {
-                        setRepeatDays([new Date().getDay()]);
-                      }
-                    }}
-                    style={[
-                      styles.repeatChip,
-                      selected && styles.repeatChipSelected,
-                    ]}
-                    testID={`repeat-mode-${option.key}`}>
-                    <Repeat
-                      size={13}
-                      color={selected ? COLORS.black : COLORS.textSecondary}
-                    />
-                    <Text
-                      style={[
-                        styles.repeatChipText,
-                        selected && styles.repeatChipTextSelected,
-                      ]}>
-                      {option.label}
-                    </Text>
-                  </AnimatedPressable>
-                );
-              })}
-            </View>
-
-            {repeatMode === 'weekly' ? (
-              <Animated.View
-                entering={smoothFadeIn}
-                layout={fluidLayout}
-                style={styles.weekdayPickerWrap}>
-                <View style={styles.weekdayRow}>
-                  {WEEKDAY_INITIALS.map((initial, dayIdx) => {
-                    const active = repeatDays.includes(dayIdx);
+                <Text style={styles.fieldLabel}>Medication Type</Text>
+                <View style={styles.dosageGrid}>
+                  {MEDICATION_DOSAGE_TYPES.map(type => {
+                    const selected = dosageType === type;
                     return (
                       <AnimatedPressable
-                        key={`day-${dayIdx}`}
-                        onPress={() => toggleRepeatDay(dayIdx)}
+                        key={type}
+                        onPress={() => setDosageType(type)}
                         style={[
-                          styles.weekdayCircle,
-                          active && styles.weekdayCircleActive,
-                        ]}
-                        testID={`weekday-pill-${dayIdx}`}>
+                          styles.dosageChip,
+                          selected && styles.dosageChipSelected,
+                        ]}>
                         <Text
+                          numberOfLines={1}
+                          adjustsFontSizeToFit
+                          minimumFontScale={0.88}
                           style={[
-                            styles.weekdayText,
-                            active && styles.weekdayTextActive,
+                            styles.dosageChipText,
+                            selected && styles.dosageChipTextSelected,
                           ]}>
-                          {initial}
+                          {type}
                         </Text>
                       </AnimatedPressable>
                     );
                   })}
                 </View>
-                {scheduleError ? (
-                  <Text style={styles.scheduleErrorText}>{scheduleError}</Text>
+
+                <Text style={styles.fieldLabel}>Repeat Schedule</Text>
+                <View style={styles.repeatSegmentedRow}>
+                  {(
+                    [
+                      {key: 'once', label: 'Single'},
+                      {key: 'daily', label: 'Daily'},
+                      {key: 'weekly', label: 'Weekly'},
+                    ] as const
+                  ).map(option => {
+                    const selected = repeatMode === option.key;
+                    return (
+                      <AnimatedPressable
+                        key={option.key}
+                        onPress={() => {
+                          setRepeatMode(option.key);
+                          setScheduleError(null);
+                          if (
+                            option.key === 'weekly' &&
+                            repeatDays.length === 0
+                          ) {
+                            setRepeatDays([new Date().getDay()]);
+                          }
+                        }}
+                        style={[
+                          styles.repeatChip,
+                          selected && styles.repeatChipSelected,
+                        ]}
+                        testID={`repeat-mode-${option.key}`}>
+                        <Repeat
+                          size={13}
+                          color={selected ? COLORS.black : COLORS.textSecondary}
+                          strokeWidth={selected ? 2.2 : 1.75}
+                        />
+                        <Text
+                          style={[
+                            styles.repeatChipText,
+                            selected && styles.repeatChipTextSelected,
+                          ]}>
+                          {option.label}
+                        </Text>
+                      </AnimatedPressable>
+                    );
+                  })}
+                </View>
+
+                {repeatMode === 'weekly' ? (
+                  <Animated.View
+                    entering={smoothFadeIn}
+                    layout={fluidLayout}
+                    style={styles.weekdayPickerWrap}>
+                    <View style={styles.weekdayRow}>
+                      {WEEKDAY_INITIALS.map((initial, dayIdx) => {
+                        const active = repeatDays.includes(dayIdx);
+                        return (
+                          <AnimatedPressable
+                            key={`day-${dayIdx}`}
+                            onPress={() => toggleRepeatDay(dayIdx)}
+                            style={[
+                              styles.weekdayCircle,
+                              active && styles.weekdayCircleActive,
+                            ]}
+                            testID={`weekday-pill-${dayIdx}`}>
+                            <Text
+                              style={[
+                                styles.weekdayText,
+                                active && styles.weekdayTextActive,
+                              ]}>
+                              {initial}
+                            </Text>
+                          </AnimatedPressable>
+                        );
+                      })}
+                    </View>
+                    <ValidationShakeView triggerKey={scheduleError}>
+                      {scheduleError ? (
+                        <Text style={styles.scheduleErrorText}>
+                          {scheduleError}
+                        </Text>
+                      ) : null}
+                    </ValidationShakeView>
+                  </Animated.View>
                 ) : null}
-              </Animated.View>
-            ) : null}
 
-            <Text style={styles.fieldLabel}>Reminder Time</Text>
-            <WheelTimePicker
-              key={editingId ?? 'new'}
-              value={wheelTime}
-              onTimeChange={handleWheelTimeChange}
-              style={styles.wheelTimeWrap}
-              testID="med-time-wheel-picker"
-            />
+                <Text style={styles.fieldLabel}>Alarm Time</Text>
+                <WheelTimePicker
+                  key={editingId ?? 'new'}
+                  value={wheelTime}
+                  onTimeChange={handleWheelTimeChange}
+                  rowHeight={42}
+                  style={styles.wheelTimeWrap}
+                  testID="med-time-wheel-picker"
+                />
 
-            <PrimaryButton
-              title={
-                editingId
-                  ? reminderType === 'notification'
-                    ? 'Update Notification'
-                    : 'Update Alarm'
-                  : reminderType === 'notification'
-                    ? 'Save & Set Notification'
-                    : 'Save & Set Alarm'
-              }
-              variant="primary"
-              loading={saving}
-              onPress={handleSaveMedication}
-              style={styles.saveModalBtn}
-              testID="save-medication-btn"
-            />
-          </ScrollView>
+                <PrimaryButton
+                  compact
+                  title={editingId ? 'Update Alarm' : 'Save & Set Alarm'}
+                  variant="primary"
+                  loading={saving}
+                  onPress={handleSaveMedication}
+                  style={styles.saveModalBtn}
+                  testID="save-medication-btn"
+                />
+              </>
+            );
+
+            if (needsCompactScrollFallback) {
+              return (
+                <ScrollView
+                  showsVerticalScrollIndicator={false}
+                  keyboardShouldPersistTaps="handled"
+                  nestedScrollEnabled
+                  contentContainerStyle={styles.modalScrollContent}>
+                  {modalBodyContent}
+                </ScrollView>
+              );
+            }
+
+            return (
+              <View style={styles.modalScrollContent}>{modalBodyContent}</View>
+            );
+          })()}
         </View>
       </AnimatedPopupModal>
 
@@ -851,6 +793,8 @@ const styles = StyleSheet.create({
   },
   backToDashText: {
     ...TYPOGRAPHY.label,
+    fontFamily: FONT_FAMILIES.title,
+    fontSize: 15,
     color: COLORS.black,
   },
   titleBlock: {
@@ -859,11 +803,12 @@ const styles = StyleSheet.create({
   },
   pageTitle: {
     ...TYPOGRAPHY.heroTitle,
-    fontSize: 28,
-    lineHeight: 34,
+    fontSize: 30,
+    lineHeight: 36,
   },
   pageSubtitle: {
     ...TYPOGRAPHY.body,
+    fontSize: 15.5,
     color: COLORS.textSecondary,
   },
   permissionBanner: {
@@ -878,21 +823,27 @@ const styles = StyleSheet.create({
   },
   permissionTitle: {
     ...TYPOGRAPHY.label,
+    fontFamily: FONT_FAMILIES.title,
+    fontSize: 15.5,
     color: COLORS.black,
   },
   permissionBody: {
     ...TYPOGRAPHY.caption,
+    fontSize: 13.5,
+    lineHeight: 19,
     color: COLORS.black,
     marginTop: 2,
   },
   permissionAction: {
     backgroundColor: COLORS.white,
     borderRadius: RADII.full,
-    paddingHorizontal: SPACING.md,
-    paddingVertical: 7,
+    paddingHorizontal: SPACING.md + 2,
+    paddingVertical: 8,
   },
   permissionActionText: {
     ...TYPOGRAPHY.caption,
+    fontFamily: FONT_FAMILIES.title,
+    fontSize: 14,
     color: COLORS.black,
   },
   heroAddBtn: {
@@ -902,16 +853,16 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.primaryAccent,
     borderRadius: RADII.squircle,
     paddingHorizontal: SPACING.lg,
-    paddingVertical: SPACING.md + 2,
+    paddingVertical: SPACING.md + 4,
     marginBottom: SPACING.xl,
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.85)',
     ...SHADOWS.subtle,
   },
   heroAddIconOrb: {
-    width: 38,
-    height: 38,
-    borderRadius: 19,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     backgroundColor: COLORS.white,
     alignItems: 'center',
     justifyContent: 'center',
@@ -921,13 +872,17 @@ const styles = StyleSheet.create({
   },
   heroAddTitle: {
     ...TYPOGRAPHY.primaryButton,
+    fontSize: 17.5,
+    lineHeight: 22,
     color: COLORS.black,
   },
   heroAddSub: {
     ...TYPOGRAPHY.caption,
-    fontSize: 12,
-    color: COLORS.textSecondary,
-    marginTop: 2,
+    fontSize: 14,
+    lineHeight: 19,
+    color: COLORS.black,
+    opacity: 0.78,
+    marginTop: 3,
   },
   emptySurface: {
     padding: SPACING.xxl,
@@ -936,10 +891,11 @@ const styles = StyleSheet.create({
   },
   emptyTitle: {
     ...TYPOGRAPHY.sectionTitle,
-    fontSize: 18,
+    fontSize: 20,
   },
   emptyBody: {
     ...TYPOGRAPHY.body,
+    fontSize: 15.5,
     color: COLORS.textSecondary,
     textAlign: 'center',
   },
@@ -969,21 +925,25 @@ const styles = StyleSheet.create({
   },
   medTimeText: {
     ...TYPOGRAPHY.sectionTitle,
-    fontSize: 19,
+    fontSize: 24,
+    lineHeight: 28,
   },
   dosageBadge: {
     backgroundColor: COLORS.white,
     borderRadius: RADII.full,
-    paddingHorizontal: SPACING.sm + 2,
-    paddingVertical: 3,
+    paddingHorizontal: SPACING.md,
+    paddingVertical: 4,
   },
   dosageBadgeText: {
     ...TYPOGRAPHY.caption,
+    fontFamily: FONT_FAMILIES.title,
     color: COLORS.black,
-    fontSize: 11,
+    fontSize: 13,
   },
   medName: {
     ...TYPOGRAPHY.cardTitle,
+    fontSize: 18.5,
+    lineHeight: 24,
     color: COLORS.black,
   },
   medMetaRow: {
@@ -995,12 +955,20 @@ const styles = StyleSheet.create({
   },
   medMetaText: {
     ...TYPOGRAPHY.caption,
-    fontSize: 12,
+    fontSize: 14.5,
+    lineHeight: 19,
     color: COLORS.textSecondary,
+  },
+  medMetaSchedule: {
+    ...TYPOGRAPHY.caption,
+    fontFamily: FONT_FAMILIES.title,
+    fontSize: 14.5,
+    lineHeight: 19,
+    color: COLORS.black,
   },
   medMetaDot: {
     ...TYPOGRAPHY.caption,
-    fontSize: 12,
+    fontSize: 14,
     color: COLORS.textMuted,
   },
   medControls: {
@@ -1016,24 +984,31 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  modalContainerCompact: {
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
   modalCard: {
-    backgroundColor: 'rgba(255, 255, 255, 0.94)',
+    backgroundColor: 'rgba(255, 255, 255, 0.96)',
     borderWidth: 1,
     borderColor: 'rgba(168, 207, 240, 0.45)',
     borderRadius: RADII.xl,
-    padding: SPACING.xl,
-    maxHeight: '86%',
+    paddingHorizontal: SPACING.lg + 2,
+    paddingVertical: SPACING.md + 2,
+    maxHeight: '96%',
     ...SHADOWS.elevated,
   },
   modalHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: SPACING.lg,
+    marginBottom: SPACING.sm,
   },
   modalTitle: {
     ...TYPOGRAPHY.sectionTitle,
-    fontSize: 20,
+    fontFamily: FONT_FAMILIES.title,
+    fontSize: 21,
+    lineHeight: 26,
   },
   modalCloseBtn: {
     width: 34,
@@ -1045,23 +1020,26 @@ const styles = StyleSheet.create({
   },
   fieldLabel: {
     ...TYPOGRAPHY.label,
-    color: COLORS.textSecondary,
-    marginBottom: 8,
+    fontFamily: FONT_FAMILIES.title,
+    fontSize: 14.5,
+    lineHeight: 19,
+    color: COLORS.black,
+    marginBottom: 5,
     marginLeft: 4,
   },
   dosageGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    marginHorizontal: -4,
-    marginBottom: SPACING.md,
+    marginHorizontal: -3,
+    marginBottom: SPACING.sm,
   },
   dosageChip: {
-    width: '47.5%',
-    minHeight: 38,
-    margin: '1.25%',
+    width: '48.2%',
+    minHeight: 36,
+    margin: '0.9%',
     borderRadius: RADII.full,
-    paddingHorizontal: SPACING.md,
-    paddingVertical: 8,
+    paddingHorizontal: SPACING.sm + 2,
+    paddingVertical: 6,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: COLORS.tonalNeutral,
@@ -1071,45 +1049,19 @@ const styles = StyleSheet.create({
   },
   dosageChipText: {
     ...TYPOGRAPHY.caption,
-    lineHeight: 15,
+    fontSize: 13.5,
+    lineHeight: 17,
     includeFontPadding: false,
     textAlign: 'center',
     textAlignVertical: 'center',
     color: COLORS.textSecondary,
   },
   dosageChipTextSelected: {
+    fontFamily: FONT_FAMILIES.title,
     color: COLORS.black,
   },
   modalScrollContent: {
-    paddingBottom: SPACING.xs,
-  },
-  typeSegmentedRow: {
-    flexDirection: 'row',
-    gap: SPACING.sm,
-    marginBottom: SPACING.md,
-  },
-  typeOptionPill: {
-    flex: 1,
-    minHeight: 42,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 7,
-    borderRadius: RADII.full,
-    backgroundColor: COLORS.tonalNeutral,
-    paddingHorizontal: SPACING.md,
-  },
-  typeOptionSelected: {
-    backgroundColor: COLORS.primaryAccent,
-  },
-  typeOptionText: {
-    ...TYPOGRAPHY.label,
-    fontSize: 13.5,
-    color: COLORS.textSecondary,
-  },
-  typeOptionTextSelected: {
-    fontFamily: FONT_FAMILIES.title,
-    color: COLORS.black,
+    paddingBottom: 2,
   },
   repeatSegmentedRow: {
     flexDirection: 'row',
@@ -1132,7 +1084,9 @@ const styles = StyleSheet.create({
   },
   repeatChipText: {
     ...TYPOGRAPHY.caption,
-    fontSize: 12.5,
+    fontFamily: FONT_FAMILIES.title,
+    fontSize: 14,
+    lineHeight: 18,
     color: COLORS.textSecondary,
   },
   repeatChipTextSelected: {
@@ -1140,8 +1094,8 @@ const styles = StyleSheet.create({
     color: COLORS.black,
   },
   weekdayPickerWrap: {
-    marginTop: SPACING.xs,
-    marginBottom: SPACING.md,
+    marginTop: 2,
+    marginBottom: SPACING.sm,
   },
   weekdayRow: {
     flexDirection: 'row',
@@ -1163,7 +1117,7 @@ const styles = StyleSheet.create({
   weekdayText: {
     ...TYPOGRAPHY.caption,
     fontFamily: FONT_FAMILIES.title,
-    fontSize: 12.5,
+    fontSize: 14,
     color: COLORS.textSecondary,
   },
   weekdayTextActive: {
@@ -1171,16 +1125,17 @@ const styles = StyleSheet.create({
   },
   scheduleErrorText: {
     ...TYPOGRAPHY.caption,
+    fontSize: 13,
     color: COLORS.errorRed,
-    marginTop: 6,
+    marginTop: 4,
     marginLeft: 4,
   },
   wheelTimeWrap: {
-    marginTop: SPACING.xs,
-    marginBottom: SPACING.lg,
+    marginTop: 2,
+    marginBottom: SPACING.sm + 2,
   },
   saveModalBtn: {
-    marginTop: SPACING.xs,
+    marginTop: 2,
     ...SHADOWS.subtle,
   },
 });

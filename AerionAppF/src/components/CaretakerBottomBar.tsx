@@ -4,6 +4,7 @@ import {Platform, StyleSheet, Text, View} from 'react-native';
 import {COLORS, RADII, SHADOWS, SPACING, TYPOGRAPHY} from '../theme/theme';
 import {AnimatedPressable} from './AnimatedPressable';
 import {FrostedGlassLayer} from './FrostedGlassOverlay';
+import {PopBadge} from './MotionPrimitives';
 
 export type CaretakerTabKey = 'Dashboard' | 'Medications';
 
@@ -30,16 +31,19 @@ export function CaretakerBottomBar({
       <AnimatedPressable
         key={key}
         onPress={() => onSelectTab(key)}
-        transitionRole={isActive ? 'none' : 'screen'}
+        scaleTo={0.95}
+        hoverScaleTo={1.02}
         style={[styles.tabPill, isActive && styles.tabPillActive]}
         testID={testId}
         accessibilityRole="tab"
         accessibilityState={{selected: isActive}}>
-        <Icon
-          size={19}
-          color={isActive ? COLORS.black : COLORS.textSecondary}
-          strokeWidth={isActive ? 2.2 : 1.75}
-        />
+        <PopBadge activeKey={isActive}>
+          <Icon
+            size={19}
+            color={isActive ? COLORS.black : COLORS.textSecondary}
+            strokeWidth={isActive ? 2.2 : 1.75}
+          />
+        </PopBadge>
         <Text
           style={[styles.tabLabel, isActive && styles.tabLabelActive]}
           numberOfLines={1}>

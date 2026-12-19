@@ -1,14 +1,17 @@
 import {Check} from 'lucide-react-native';
 import React from 'react';
 import {StyleSheet, Text, View} from 'react-native';
+import Animated from 'react-native-reanimated';
 import {
   COLORS,
   FONT_FAMILIES,
   RADII,
   SPACING,
   TYPOGRAPHY,
+  zoomPopEntry,
 } from '../theme/theme';
 import {AnimatedPressable} from './AnimatedPressable';
+import {PopBadge} from './MotionPrimitives';
 
 export interface CheckboxRowProps {
   label: string;
@@ -19,7 +22,8 @@ export interface CheckboxRowProps {
 }
 
 /**
- * Borderless soft-tinted pill row replacing rigid boxed checkboxes.
+ * Borderless soft-tinted pill row replacing rigid boxed checkboxes,
+ * with crisp indicator spring pop and tactile hover/press feedback.
  */
 export function CheckboxRow({
   label,
@@ -32,27 +36,34 @@ export function CheckboxRow({
     <AnimatedPressable
       testID={testID}
       onPress={onPress}
-      scaleTo={0.975}
+      scaleTo={0.97}
       style={[
         styles.row,
         checked ? styles.rowChecked : styles.rowUnchecked,
       ]}
       accessibilityRole={radio ? 'radio' : 'checkbox'}
       accessibilityState={{checked}}>
-      <View
-        style={[
-          styles.dotIndicator,
-          radio ? styles.radioRing : styles.checkPill,
-          checked ? styles.indicatorActive : styles.indicatorIdle,
-        ]}>
-        {checked ? (
-          radio ? (
-            <View style={styles.radioDot} />
-          ) : (
-            <Check size={13} color={COLORS.white} strokeWidth={2.8} />
-          )
-        ) : null}
-      </View>
+      <PopBadge activeKey={checked}>
+        <View
+          style={[
+            styles.dotIndicator,
+            radio ? styles.radioRing : styles.checkPill,
+            checked ? styles.indicatorActive : styles.indicatorIdle,
+          ]}>
+          {checked ? (
+            radio ? (
+              <Animated.View
+                entering={zoomPopEntry(0)}
+                style={styles.radioDot}
+              />
+            ) : (
+              <Animated.View entering={zoomPopEntry(0)}>
+                <Check size={13} color={COLORS.white} strokeWidth={2.8} />
+              </Animated.View>
+            )
+          ) : null}
+        </View>
+      </PopBadge>
       <Text style={[styles.label, checked && styles.labelChecked]}>
         {label}
       </Text>
@@ -77,25 +88,28 @@ export function TriggerPillChip({
   testID,
 }: TriggerPillChipProps) {
   return (
-    <AnimatedPressable
-      testID={testID}
-      onPress={onPress}
-      scaleTo={0.94}
-      style={[
-        styles.chip,
-        selected ? styles.chipSelected : styles.chipIdle,
-      ]}
-      accessibilityRole="checkbox"
-      accessibilityState={{checked: selected}}>
-      {selected ? (
-        <View style={styles.chipCheckDot}>
-          <Check size={11} color={COLORS.white} strokeWidth={2.8} />
-        </View>
-      ) : null}
-      <Text style={[styles.chipText, selected && styles.chipTextSelected]}>
-        {label}
-      </Text>
-    </AnimatedPressable>
+    <PopBadge activeKey={selected}>
+      <AnimatedPressable
+        testID={testID}
+        onPress={onPress}
+        scaleTo={0.93}
+        hoverScaleTo={1.03}
+        style={[
+          styles.chip,
+          selected ? styles.chipSelected : styles.chipIdle,
+        ]}
+        accessibilityRole="checkbox"
+        accessibilityState={{checked: selected}}>
+        {selected ? (
+          <Animated.View entering={zoomPopEntry(0)} style={styles.chipCheckDot}>
+            <Check size={11} color={COLORS.white} strokeWidth={2.8} />
+          </Animated.View>
+        ) : null}
+        <Text style={[styles.chipText, selected && styles.chipTextSelected]}>
+          {label}
+        </Text>
+      </AnimatedPressable>
+    </PopBadge>
   );
 }
 

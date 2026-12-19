@@ -1,12 +1,4 @@
-import {
-  Activity,
-  Bell,
-  ChevronUp,
-  HeartPulse,
-  Phone,
-  ShieldAlert,
-  X,
-} from 'lucide-react-native';
+import {ChevronUp, Phone, ShieldAlert, X} from 'lucide-react-native';
 import React, {useEffect, useState} from 'react';
 import {
   Dimensions,
@@ -20,6 +12,7 @@ import {Gesture, GestureDetector} from 'react-native-gesture-handler';
 import Animated, {
   Easing,
   Extrapolation,
+  cancelAnimation,
   interpolate,
   interpolateColor,
   runOnJS,
@@ -39,6 +32,9 @@ import {
   SPACING,
   TYPOGRAPHY,
   smoothFadeIn,
+  tooltipEnter,
+  tooltipExit,
+  useReducedMotion,
 } from '../theme/theme';
 import type {Caretaker} from '../types/models';
 import {resolveFirstName} from '../utils/validation';
@@ -48,8 +44,15 @@ import {
   triggerHapticWarning,
 } from '../utils/haptics';
 import {AnimatedPressable} from './AnimatedPressable';
-import {ChatbotIcon} from './ChatbotIcon';
+import {
+  ChatbotDockIcon,
+  HumanTriggersDockIcon,
+  MedicineKitDockIcon,
+  SmartwatchVitalsDockIcon,
+  type DockIconProps,
+} from './BottomDockIcons';
 import {FrostedGlassLayer} from './FrostedGlassOverlay';
+import {PopBadge} from './MotionPrimitives';
 import {PrimaryButton} from './PrimaryButton';
 import {AnimatedPopupModal} from './TransitionModal';
 
@@ -63,7 +66,7 @@ export interface CustomBottomBarProps {
 }
 
 const {height: SCREEN_HEIGHT} = Dimensions.get('window');
-const DOCK_HEIGHT = 68;
+const DOCK_HEIGHT = 72;
 const DOCK_BOTTOM_OFFSET = Platform.OS === 'ios' ? 22 : 16;
 const SOS_SIZE = 70;
 const SWIPE_TRACK_HEIGHT = Math.min(340, Math.max(240, SCREEN_HEIGHT * 0.42));
@@ -79,6 +82,7 @@ export function CustomBottomBar({
   caretakers = [],
   patientName = 'Patient',
 }: CustomBottomBarProps) {
+  const reduceMotion = useReducedMotion();
   const [confirmModalVisible, setConfirmModalVisible] = useState(false);
   const [emergencyActive, setEmergencyActive] = useState(false);
   const [tapHintVisible, setTapHintVisible] = useState(false);
@@ -89,6 +93,11 @@ export function CustomBottomBar({
   const idlePulse = useSharedValue(0);
 
   useEffect(() => {
+    if (reduceMotion) {
+      cancelAnimation(idlePulse);
+      idlePulse.value = 0;
+      return;
+    }
     idlePulse.value = withRepeat(
       withSequence(
         withTiming(1, {duration: 1400, easing: Easing.out(Easing.quad)}),
@@ -97,7 +106,8 @@ export function CustomBottomBar({
       -1,
       false,
     );
-  }, [idlePulse]);
+    return () => cancelAnimation(idlePulse);
+  }, [idlePulse, reduceMotion]);
 
   const showTapGuidance = () => {
     setTapHintVisible(true);
@@ -158,12 +168,7 @@ export function CustomBottomBar({
       [0, 1],
       Extrapolation.CLAMP,
     );
-    const scale = interpolate(
-      progress,
-      [0, 1],
-      [1, 1.18],
-      Extrapolation.CLAMP,
-    );
+    const scale = interpolate(progress, [0, 1], [1, 1.18], Extrapolation.CLAMP);
     const backgroundColor = interpolateColor(
       progress,
       [0, 0.35, 0.75, 1],
@@ -269,11 +274,7 @@ export function CustomBottomBar({
   const renderTab = (
     key: BottomTabKey,
     label: string,
-    Icon: React.ComponentType<{
-      size?: number;
-      color?: string;
-      strokeWidth?: number;
-    }>,
+    Icon: React.ComponentType<DockIconProps>,
     testId: string,
   ) => {
     const isActive = activeTab === key;
@@ -281,25 +282,28 @@ export function CustomBottomBar({
       <AnimatedPressable
         key={key}
         onPress={() => onSelectTab(key)}
-        transitionRole={isActive ? 'none' : 'screen'}
+        scaleTo={0.93}
+        hoverScaleTo={1.04}
         style={styles.tabButton}
         testID={testId}
         accessibilityRole="tab"
+        accessibilityLabel={label}
         accessibilityState={{selected: isActive}}>
-        <View
-          style={[
-            styles.tabIconPill,
-            isActive && styles.tabIconPillActive,
-          ]}>
-          <Icon
-            size={19}
-            color={isActive ? COLORS.black : COLORS.textSecondary}
-            strokeWidth={isActive ? 2.2 : 1.75}
-          />
-        </View>
+        <PopBadge activeKey={isActive}>
+          <View
+            style={[styles.tabIconPill, isActive && styles.tabIconPillActive]}>
+            <Icon
+              size={25}
+              color={COLORS.black}
+              strokeWidth={isActive ? 1.65 : 1.45}
+            />
+          </View>
+        </PopBadge>
         <Text
           style={[styles.tabLabel, isActive && styles.tabLabelActive]}
-          numberOfLines={1}>
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.78}>
           {label}
         </Text>
       </AnimatedPressable>
@@ -334,7 +338,10 @@ export function CustomBottomBar({
       </Animated.View>
 
       {tapHintVisible ? (
-        <Animated.View entering={smoothFadeIn} style={styles.tapHintPill}>
+        <Animated.View
+          entering={tooltipEnter}
+          exiting={tooltipExit}
+          style={styles.tapHintPill}>
           <Text style={styles.tapHintText}>
             Swipe SOS upward toward center for emergency
           </Text>
@@ -348,18 +355,28 @@ export function CustomBottomBar({
           <View style={styles.sideGroup}>
             {renderTab(
               'Medications',
-              'Inhaler',
-              Bell,
+              'Reminders',
+              MedicineKitDockIcon,
               'bottom-tab-medications',
             )}
-            {renderTab('Tab2', 'Vitals', Activity, 'bottom-tab-2')}
+            {renderTab(
+              'Tab2',
+              'Add Wearable',
+              SmartwatchVitalsDockIcon,
+              'bottom-tab-2',
+            )}
           </View>
 
           <View style={styles.centerGap} />
 
           <View style={styles.sideGroup}>
-            {renderTab('Tab3', 'Triggers', HeartPulse, 'bottom-tab-3')}
-            {renderTab('Tab4', 'FAQs', ChatbotIcon, 'bottom-tab-4')}
+            {renderTab(
+              'Tab3',
+              'Breathwork',
+              HumanTriggersDockIcon,
+              'bottom-tab-3',
+            )}
+            {renderTab('Tab4', 'FAQs', ChatbotDockIcon, 'bottom-tab-4')}
           </View>
         </View>
 
@@ -405,7 +422,6 @@ export function CustomBottomBar({
             </View>
             <AnimatedPressable
               onPress={handleConfirmNo}
-              transitionRole="popup"
               style={styles.modalCloseBtn}
               hitSlop={{top: 8, bottom: 8, left: 8, right: 8}}
               accessibilityRole="button"
@@ -415,18 +431,17 @@ export function CustomBottomBar({
           </View>
 
           {!emergencyActive ? (
-            <>
+            <Animated.View entering={smoothFadeIn}>
               <Text style={styles.modalTitle}>Are you in an emergency?</Text>
               <Text style={styles.modalSubtitle}>
                 Confirming will open immediate emergency calling and quick
-                access to {patientName}'s caretakers.
+                access to {patientName}'s caregivers.
               </Text>
 
               <View style={styles.modalActions}>
                 <PrimaryButton
                   title="No"
                   variant="secondary"
-                  transitionRole="popup"
                   onPress={handleConfirmNo}
                   style={styles.modalActionBtn}
                   testID="sos-confirm-no"
@@ -439,13 +454,13 @@ export function CustomBottomBar({
                   testID="sos-confirm-yes"
                 />
               </View>
-            </>
+            </Animated.View>
           ) : (
-            <>
+            <Animated.View entering={smoothFadeIn}>
               <Text style={styles.modalTitle}>Emergency Assistance</Text>
               <Text style={styles.modalSubtitle}>
                 Dial emergency services immediately or call a registered
-                caretaker below.
+                caregiver below.
               </Text>
 
               <AnimatedPressable
@@ -460,7 +475,7 @@ export function CustomBottomBar({
               {caretakers.length > 0 ? (
                 <View style={styles.caretakerCallList}>
                   <Text style={styles.caretakerHeader}>
-                    Registered Caretakers
+                    Registered Caregivers
                   </Text>
                   {caretakers.map(ct => (
                     <AnimatedPressable
@@ -474,7 +489,7 @@ export function CustomBottomBar({
                       <View style={styles.callBadge}>
                         <Phone size={14} color={COLORS.white} />
                         <Text style={styles.callBadgeText}>
-                          Call {resolveFirstName(ct) || 'Caretaker'}
+                          Call {resolveFirstName(ct) || 'Caregiver'}
                         </Text>
                       </View>
                     </AnimatedPressable>
@@ -485,11 +500,10 @@ export function CustomBottomBar({
               <PrimaryButton
                 title="Close"
                 variant="secondary"
-                transitionRole="popup"
                 onPress={handleConfirmNo}
                 style={styles.closeBtn}
               />
-            </>
+            </Animated.View>
           )}
         </View>
       </AnimatedPopupModal>
@@ -518,7 +532,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: SPACING.md,
+    paddingHorizontal: SPACING.sm + 2,
     ...SHADOWS.floatingDock,
   },
   sideGroup: {
@@ -526,6 +540,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-around',
     alignItems: 'center',
+    gap: 2,
   },
   centerGap: {
     width: SOS_SIZE + 12,
@@ -534,10 +549,11 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 4,
+    paddingVertical: 3,
+    paddingHorizontal: 1,
   },
   tabIconPill: {
-    paddingHorizontal: 10,
+    paddingHorizontal: 9,
     paddingVertical: 4,
     borderRadius: RADII.full,
     marginBottom: 2,
@@ -549,8 +565,8 @@ const styles = StyleSheet.create({
   },
   tabLabel: {
     ...TYPOGRAPHY.caption,
-    fontSize: 11,
-    lineHeight: 13,
+    fontSize: 9.5,
+    lineHeight: 11,
     includeFontPadding: false,
     textAlign: 'center',
     color: COLORS.textMuted,

@@ -3,29 +3,30 @@ import {
   Animated,
   Easing,
   Modal,
+  Platform,
   Pressable,
+  StatusBar,
   StyleSheet,
+  useWindowDimensions,
   View,
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
 import Svg, {Defs, RadialGradient, Rect, Stop} from 'react-native-svg';
-import {COLORS, POPUP_MOTION} from '../theme/theme';
+import {useKeyboardHeight} from '../hooks/useKeyboardInset';
+import {COLORS, POPUP_MOTION, isReducedMotionEnabled} from '../theme/theme';
 import {NativeBackdropBlur} from './NativeBackdropBlur';
-import {
-  acquireTransitionLock,
-  queryReduceMotion,
-  useSystemReduceMotion,
-} from './TransitionCoordinator';
+import {getRecentTapOrigin, type TapOriginRect} from './TransitionOrigin';
 
 const OPEN_CURVE = Easing.bezier(0.22, 1, 0.36, 1);
 const BACKDROP_OPEN_CURVE = Easing.out(Easing.ease);
-const CLOSE_CURVE = Easing.in(Easing.ease);
+const CLOSE_CURVE = Easing.in(Easing.cubic);
 
 export interface AnimatedPopupModalProps {
   visible: boolean;
   onRequestClose: () => void;
   onBackdropPress?: () => void;
+  avoidKeyboard?: boolean;
   tintTone?: 'neutral' | 'emergency';
   containerStyle?: StyleProp<ViewStyle>;
   contentWrapperStyle?: StyleProp<ViewStyle>;
@@ -33,18 +34,16 @@ export interface AnimatedPopupModalProps {
 }
 
 /**
- * Shared animated popup / modal wrapper delivering:
- * - Open (`380ms`): backdrop `opacity 0 -> 1` (240ms ease-out), container
- *   `opacity 0 -> 1`, `translateY 10 -> 0`, `scale 0.96 -> 1` (`cubic-bezier(0.22, 1, 0.36, 1)`).
- * - Close (`220ms`): touches disabled inside popup, container `opacity 1 -> 0`,
- *   `translateY 0 -> -8`, `scale 1 -> 0.97`, backdrop `opacity 1 -> 0` (`Easing.in(Easing.ease)`).
- *   Unmounts the underlying `<Modal>` ONLY after exit completes.
- * - Full Reduced Motion respect (instant 0ms switch) + unmount timer cleanup.
+ * Smooth Apple-style frosted modal wrapper:
+ * - Open (280ms): backdrop blur + tint fade in while card rises & scales smoothly (`0.94 -> 1`).
+ * - Close (180ms): card gently settles (`1 -> 0.96`) & fades out while touches lock,
+ *   unmounting the native `<Modal>` cleanly once the exit animation finishes.
  */
 export function AnimatedPopupModal({
   visible,
   onRequestClose,
   onBackdropPress,
+  avoidKeyboard = true,
   tintTone = 'neutral',
   containerStyle,
   contentWrapperStyle,
@@ -53,13 +52,18 @@ export function AnimatedPopupModal({
   const rawId = useId();
   const safeId = rawId.replace(/[^a-zA-Z0-9_-]/g, '');
   const glowId = `popup-modal-glow-${safeId}`;
+  const {width: windowWidth, height: windowHeight} = useWindowDimensions();
 
-  const {reduceMotionRef} = useSystemReduceMotion();
   const [rendered, setRendered] = useState(visible);
+  const keyboardHeight = useKeyboardHeight(rendered && avoidKeyboard);
   const [isExiting, setIsExiting] = useState(false);
+
+  const originRectRef = useRef<TapOriginRect | null>(null);
+  const wasVisibleRef = useRef(false);
 
   const backdropOpacity = useRef(new Animated.Value(visible ? 1 : 0)).current;
   const cardOpacity = useRef(new Animated.Value(visible ? 1 : 0)).current;
+  const cardTranslateX = useRef(new Animated.Value(0)).current;
   const cardTranslateY = useRef(
     new Animated.Value(visible ? 0 : POPUP_MOTION.openTranslateY),
   ).current;
@@ -69,14 +73,8 @@ export function AnimatedPopupModal({
 
   const animRef = useRef<Animated.CompositeAnimation | null>(null);
   const safetyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const releaseLockRef = useRef<(() => void) | null>(null);
   const renderedRef = useRef(rendered);
   renderedRef.current = rendered;
-
-  const releaseActiveLock = () => {
-    releaseLockRef.current?.();
-    releaseLockRef.current = null;
-  };
 
   useEffect(() => {
     return () => {
@@ -84,7 +82,6 @@ export function AnimatedPopupModal({
       if (safetyTimerRef.current) {
         clearTimeout(safetyTimerRef.current);
       }
-      releaseActiveLock();
     };
   }, []);
 
@@ -98,36 +95,56 @@ export function AnimatedPopupModal({
         clearTimeout(safetyTimerRef.current);
         safetyTimerRef.current = null;
       }
-      releaseActiveLock();
     };
 
     if (visible) {
       clearPending();
+      if (!wasVisibleRef.current) {
+        originRectRef.current = getRecentTapOrigin(850);
+      }
+      wasVisibleRef.current = true;
       setIsExiting(false);
       setRendered(true);
 
+      const origin = originRectRef.current;
+      const startDx = origin
+        ? Math.max(
+            -windowWidth * 0.42,
+            Math.min(windowWidth * 0.42, origin.cx - windowWidth / 2),
+          )
+        : 0;
+      const startDy = origin
+        ? Math.max(
+            -windowHeight * 0.42,
+            Math.min(windowHeight * 0.42, origin.cy - windowHeight / 2),
+          )
+        : POPUP_MOTION.openTranslateY;
+      const startScale = origin
+        ? Math.max(
+            0.24,
+            Math.min(0.56, origin.width / Math.max(280, windowWidth - 48)),
+          )
+        : POPUP_MOTION.openScale;
+
       const runOpen = async () => {
-        const reduced = await queryReduceMotion();
-        reduceMotionRef.current = reduced;
+        const reduced = await isReducedMotionEnabled();
         if (!active) {
           return;
         }
         if (reduced) {
           backdropOpacity.setValue(1);
           cardOpacity.setValue(1);
+          cardTranslateX.setValue(0);
           cardTranslateY.setValue(0);
           cardScale.setValue(1);
           return;
         }
 
         backdropOpacity.setValue(0);
-        cardOpacity.setValue(0);
-        cardTranslateY.setValue(POPUP_MOTION.openTranslateY);
-        cardScale.setValue(POPUP_MOTION.openScale);
-
-        releaseLockRef.current = acquireTransitionLock(
-          POPUP_MOTION.openDurationMs + 40,
-        );
+        cardOpacity.setValue(origin ? 0.15 : 0);
+        cardTranslateX.setValue(startDx);
+        cardTranslateY.setValue(startDy);
+        cardScale.setValue(startScale);
 
         const openAnim = Animated.parallel([
           Animated.timing(backdropOpacity, {
@@ -138,6 +155,14 @@ export function AnimatedPopupModal({
           }),
           Animated.timing(cardOpacity, {
             toValue: 1,
+            duration: origin
+              ? Math.round(POPUP_MOTION.openDurationMs * 0.65)
+              : POPUP_MOTION.openDurationMs,
+            easing: OPEN_CURVE,
+            useNativeDriver: true,
+          }),
+          Animated.timing(cardTranslateX, {
+            toValue: 0,
             duration: POPUP_MOTION.openDurationMs,
             easing: OPEN_CURVE,
             useNativeDriver: true,
@@ -156,21 +181,43 @@ export function AnimatedPopupModal({
           }),
         ]);
         animRef.current = openAnim;
-        openAnim.start(() => {
-          if (active) {
-            releaseActiveLock();
-          }
-        });
+        openAnim.start();
       };
 
       runOpen();
     } else if (renderedRef.current) {
+      wasVisibleRef.current = false;
       clearPending();
       setIsExiting(true);
 
+      const origin = originRectRef.current;
+      const closeDx = origin
+        ? Math.max(
+            -windowWidth * 0.36,
+            Math.min(windowWidth * 0.36, (origin.cx - windowWidth / 2) * 0.85),
+          )
+        : 0;
+      const closeDy = origin
+        ? Math.max(
+            -windowHeight * 0.36,
+            Math.min(
+              windowHeight * 0.36,
+              (origin.cy - windowHeight / 2) * 0.85,
+            ),
+          )
+        : POPUP_MOTION.closeTranslateY;
+      const closeScale = origin
+        ? Math.max(
+            0.22,
+            Math.min(
+              0.48,
+              (origin.width / Math.max(280, windowWidth - 48)) * 0.9,
+            ),
+          )
+        : POPUP_MOTION.closeScale;
+
       const runClose = async () => {
-        const reduced = await queryReduceMotion();
-        reduceMotionRef.current = reduced;
+        const reduced = await isReducedMotionEnabled();
         if (!active) {
           return;
         }
@@ -192,14 +239,9 @@ export function AnimatedPopupModal({
             clearTimeout(safetyTimerRef.current);
             safetyTimerRef.current = null;
           }
-          releaseActiveLock();
           setIsExiting(false);
           setRendered(false);
         };
-
-        releaseLockRef.current = acquireTransitionLock(
-          POPUP_MOTION.closeDurationMs + 40,
-        );
 
         const closeAnim = Animated.parallel([
           Animated.timing(cardOpacity, {
@@ -208,14 +250,20 @@ export function AnimatedPopupModal({
             easing: CLOSE_CURVE,
             useNativeDriver: true,
           }),
+          Animated.timing(cardTranslateX, {
+            toValue: closeDx,
+            duration: POPUP_MOTION.closeDurationMs,
+            easing: CLOSE_CURVE,
+            useNativeDriver: true,
+          }),
           Animated.timing(cardTranslateY, {
-            toValue: POPUP_MOTION.closeTranslateY,
+            toValue: closeDy,
             duration: POPUP_MOTION.closeDurationMs,
             easing: CLOSE_CURVE,
             useNativeDriver: true,
           }),
           Animated.timing(cardScale, {
-            toValue: POPUP_MOTION.closeScale,
+            toValue: closeScale,
             duration: POPUP_MOTION.closeDurationMs,
             easing: CLOSE_CURVE,
             useNativeDriver: true,
@@ -241,6 +289,8 @@ export function AnimatedPopupModal({
       };
 
       runClose();
+    } else {
+      wasVisibleRef.current = false;
     }
 
     return () => {
@@ -248,11 +298,13 @@ export function AnimatedPopupModal({
     };
   }, [
     visible,
+    windowWidth,
+    windowHeight,
     backdropOpacity,
     cardOpacity,
+    cardTranslateX,
     cardTranslateY,
     cardScale,
-    reduceMotionRef,
   ]);
 
   if (!rendered) {
@@ -271,7 +323,17 @@ export function AnimatedPopupModal({
           onRequestClose();
         }
       }}>
-      <View style={[styles.modalRoot, containerStyle]}>
+      <View
+        style={[
+          styles.modalRoot,
+          containerStyle,
+          keyboardHeight > 0 && Platform.OS !== 'ios'
+            ? {
+                paddingBottom: keyboardHeight + 14,
+                paddingTop: Math.max(24, (StatusBar.currentHeight ?? 24) + 8),
+              }
+            : null,
+        ]}>
         <Animated.View
           pointerEvents="none"
           style={[styles.fill, {opacity: backdropOpacity}]}>
@@ -315,9 +377,18 @@ export function AnimatedPopupModal({
           pointerEvents={isExiting ? 'none' : 'box-none'}
           style={[
             contentWrapperStyle,
+            keyboardHeight > 0 && Platform.OS !== 'ios'
+              ? {
+                  maxHeight: Math.max(240, windowHeight - keyboardHeight - 40),
+                }
+              : null,
             {
               opacity: cardOpacity,
-              transform: [{translateY: cardTranslateY}, {scale: cardScale}],
+              transform: [
+                {translateX: cardTranslateX},
+                {translateY: cardTranslateY},
+                {scale: cardScale},
+              ],
             },
           ]}>
           {children}

@@ -8,6 +8,7 @@ import {
   Text,
   View,
 } from 'react-native';
+import Animated from 'react-native-reanimated';
 import {
   setPasswordForCurrentGoogleUser,
   verifyCurrentUserPassword,
@@ -18,9 +19,11 @@ import {
   SHADOWS,
   SPACING,
   TYPOGRAPHY,
+  smoothFadeIn,
 } from '../theme/theme';
 import {AnimatedPressable} from './AnimatedPressable';
 import {FormInput} from './FormInput';
+import {PopBadge, ValidationShakeView} from './MotionPrimitives';
 import {PrimaryButton} from './PrimaryButton';
 import {AnimatedPopupModal} from './TransitionModal';
 
@@ -135,27 +138,28 @@ export function PasswordConfirmModal({
           showsVerticalScrollIndicator={false}>
           <View style={styles.card}>
             <View style={styles.headerRow}>
-              <View
-                style={[
-                  styles.iconOrb,
-                  destructive && styles.iconOrbDanger,
-                ]}>
-                {hasPasswordProvider ? (
-                  <Lock
-                    size={22}
-                    color={destructive ? COLORS.emergencyRed : COLORS.black}
-                  />
-                ) : (
-                  <ShieldCheck
-                    size={22}
-                    color={destructive ? COLORS.emergencyRed : COLORS.black}
-                  />
-                )}
-              </View>
+              <PopBadge activeKey={visible}>
+                <View
+                  style={[
+                    styles.iconOrb,
+                    destructive && styles.iconOrbDanger,
+                  ]}>
+                  {hasPasswordProvider ? (
+                    <Lock
+                      size={22}
+                      color={destructive ? COLORS.emergencyRed : COLORS.black}
+                    />
+                  ) : (
+                    <ShieldCheck
+                      size={22}
+                      color={destructive ? COLORS.emergencyRed : COLORS.black}
+                    />
+                  )}
+                </View>
+              </PopBadge>
               <AnimatedPressable
                 onPress={onClose}
                 disabled={loading}
-                transitionRole="popup"
                 style={styles.closeBtn}
                 accessibilityRole="button"
                 accessibilityLabel="Close password confirmation">
@@ -211,21 +215,25 @@ export function PasswordConfirmModal({
                 <AnimatedPressable
                   onPress={onForgotPassword}
                   disabled={loading}
-                  transitionRole="popup"
                   style={styles.forgotLink}>
                   <Text style={styles.forgotLinkText}>Forgot Password?</Text>
                 </AnimatedPressable>
               ) : null}
 
               {generalErr ? (
-                <Text style={styles.generalError}>{generalErr}</Text>
+                <ValidationShakeView triggerKey={generalErr}>
+                  <Animated.Text
+                    entering={smoothFadeIn}
+                    style={styles.generalError}>
+                    {generalErr}
+                  </Animated.Text>
+                </ValidationShakeView>
               ) : null}
 
               <View style={styles.actionRow}>
                 <PrimaryButton
                   title="Cancel"
                   variant="secondary"
-                  transitionRole="popup"
                   disabled={loading}
                   onPress={onClose}
                   style={styles.actionBtn}

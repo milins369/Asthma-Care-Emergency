@@ -1,22 +1,31 @@
 import {ChevronDown, ChevronLeft, ChevronRight, X} from 'lucide-react-native';
-import React, {useEffect, useMemo, useState} from 'react';
+import React, {useEffect, useMemo, useRef, useState} from 'react';
 import {
   ScrollView,
   StyleSheet,
   Text,
-  TouchableOpacity,
   View,
 } from 'react-native';
+import Animated, {
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+} from 'react-native-reanimated';
 import {
   COLORS,
   FONT_FAMILIES,
+  MOTION,
   RADII,
   SHADOWS,
   SPACING,
   TYPOGRAPHY,
+  smoothFadeIn,
+  stepSlideEntry,
+  useReducedMotion,
 } from '../theme/theme';
 import {toIsoDateString} from '../utils/validation';
 import {AnimatedPressable} from './AnimatedPressable';
+import {PopBadge} from './MotionPrimitives';
 import {PrimaryButton} from './PrimaryButton';
 import {AnimatedPopupModal} from './TransitionModal';
 
@@ -76,6 +85,7 @@ export function AerionDatePickerModal({
     return clean;
   };
 
+  const reduceMotion = useReducedMotion();
   const [draftDate, setDraftDate] = useState<Date>(() => clampDate(value));
   const [viewYear, setViewYear] = useState<number>(() =>
     clampDate(value).getFullYear(),
@@ -84,10 +94,25 @@ export function AerionDatePickerModal({
     clampDate(value).getMonth(),
   );
   const [yearMode, setYearMode] = useState(false);
+  const [monthDirection, setMonthDirection] = useState<1 | -1>(1);
+  const hasSteppedMonthRef = useRef(false);
+
+  const yearChevronDeg = useSharedValue(0);
+  useEffect(() => {
+    const target = yearMode ? 180 : 0;
+    yearChevronDeg.value = reduceMotion
+      ? target
+      : withSpring(target, MOTION.snappySpring);
+  }, [yearMode, reduceMotion, yearChevronDeg]);
+
+  const yearChevronStyle = useAnimatedStyle(() => ({
+    transform: [{rotate: `${yearChevronDeg.value}deg`}],
+  }));
 
   useEffect(() => {
     if (visible) {
       const clamped = clampDate(value);
+      hasSteppedMonthRef.current = false;
       setDraftDate(clamped);
       setViewYear(clamped.getFullYear());
       setViewMonth(clamped.getMonth());
@@ -147,6 +172,8 @@ export function AerionDatePickerModal({
     if (nextYear < minDay.getFullYear() || nextYear > maxDay.getFullYear()) {
       return;
     }
+    hasSteppedMonthRef.current = true;
+    setMonthDirection(delta >= 0 ? 1 : -1);
     setViewYear(nextYear);
     setViewMonth(nextMonth);
   };
@@ -174,7 +201,6 @@ export function AerionDatePickerModal({
           </View>
           <AnimatedPressable
             onPress={onClose}
-            transitionRole="popup"
             style={styles.closeBtn}
             hitSlop={{top: 8, bottom: 8, left: 8, right: 8}}
             accessibilityRole="button"
@@ -196,10 +222,12 @@ export function AerionDatePickerModal({
                 ]}>
                 {MONTH_NAMES[viewMonth]} {viewYear}
               </Text>
-              <ChevronDown
-                size={16}
-                color={yearMode ? COLORS.white : COLORS.black}
-              />
+              <Animated.View style={yearChevronStyle}>
+                <ChevronDown
+                  size={16}
+                  color={yearMode ? COLORS.white : COLORS.black}
+                />
+              </Animated.View>
             </AnimatedPressable>
 
             {!yearMode ? (
@@ -223,34 +251,44 @@ export function AerionDatePickerModal({
           </View>
 
           {yearMode ? (
-            <ScrollView
-              style={styles.yearScroll}
-              contentContainerStyle={styles.yearGrid}
-              showsVerticalScrollIndicator={false}>
-              {yearsList.map(year => {
-                const isSelected = year === viewYear;
-                return (
-                  <View key={year} style={styles.yearSlot}>
-                    <TouchableOpacity
-                      onPress={() => handleSelectYear(year)}
-                      style={[
-                        styles.yearCell,
-                        isSelected && styles.yearCellSelected,
-                      ]}>
-                      <Text
+            <Animated.View entering={smoothFadeIn}>
+              <ScrollView
+                style={styles.yearScroll}
+                contentContainerStyle={styles.yearGrid}
+                showsVerticalScrollIndicator={false}>
+                {yearsList.map(year => {
+                  const isSelected = year === viewYear;
+                  return (
+                    <View key={year} style={styles.yearSlot}>
+                      <AnimatedPressable
+                        onPress={() => handleSelectYear(year)}
+                        scaleTo={0.93}
                         style={[
-                          styles.yearCellText,
-                          isSelected && styles.yearCellTextSelected,
+                          styles.yearCell,
+                          isSelected && styles.yearCellSelected,
                         ]}>
-                        {year}
-                      </Text>
-                    </TouchableOpacity>
-                  </View>
-                );
-              })}
-            </ScrollView>
+                        <Text
+                          style={[
+                            styles.yearCellText,
+                            isSelected && styles.yearCellTextSelected,
+                          ]}>
+                          {year}
+                        </Text>
+                      </AnimatedPressable>
+                    </View>
+                  );
+                })}
+              </ScrollView>
+            </Animated.View>
           ) : (
-            <View style={styles.calendarBody}>
+            <Animated.View
+              key={`${viewYear}-${viewMonth}`}
+              entering={
+                hasSteppedMonthRef.current
+                  ? stepSlideEntry(monthDirection)
+                  : smoothFadeIn
+              }
+              style={styles.calendarBody}>
               <View style={styles.weekRow}>
                 {WEEK_DAYS.map(wd => (
                   <View key={wd} style={styles.weekDaySlot}>
@@ -276,42 +314,43 @@ export function AerionDatePickerModal({
 
                   return (
                     <View key={`day_${cell.day}`} style={styles.daySlot}>
-                      <TouchableOpacity
-                        disabled={disabled}
-                        onPress={() => setDraftDate(cell.date!)}
-                        style={[
-                          styles.dayCell,
-                          isSelected && styles.dayCellSelected,
-                          disabled && styles.dayCellDisabled,
-                        ]}>
-                        <Text
+                      <PopBadge activeKey={isSelected}>
+                        <AnimatedPressable
+                          disabled={disabled}
+                          onPress={() => setDraftDate(cell.date!)}
+                          scaleTo={0.9}
                           style={[
-                            styles.dayText,
-                            isSelected && styles.dayTextSelected,
-                            disabled && styles.dayTextDisabled,
+                            styles.dayCell,
+                            isSelected && styles.dayCellSelected,
+                            disabled && styles.dayCellDisabled,
                           ]}>
-                          {cell.day}
-                        </Text>
-                      </TouchableOpacity>
+                          <Text
+                            style={[
+                              styles.dayText,
+                              isSelected && styles.dayTextSelected,
+                              disabled && styles.dayTextDisabled,
+                            ]}>
+                            {cell.day}
+                          </Text>
+                        </AnimatedPressable>
+                      </PopBadge>
                     </View>
                   );
                 })}
               </View>
-            </View>
+            </Animated.View>
           )}
 
           <View style={styles.footerActions}>
             <PrimaryButton
               title="Cancel"
               variant="secondary"
-              transitionRole="popup"
               onPress={onClose}
               style={styles.footerBtn}
             />
             <PrimaryButton
               title="Confirm Date"
               variant="primary"
-              transitionRole="popup"
               onPress={() => onConfirm(draftDate)}
               style={styles.footerBtn}
               testID="calendar-confirm-btn"

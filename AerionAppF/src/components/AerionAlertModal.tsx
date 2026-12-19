@@ -1,4 +1,4 @@
-import {AlertTriangle, Info} from 'lucide-react-native';
+import {AlertTriangle, Info, X} from 'lucide-react-native';
 import React from 'react';
 import {StyleSheet, Text, View} from 'react-native';
 import {
@@ -8,6 +8,8 @@ import {
   SPACING,
   TYPOGRAPHY,
 } from '../theme/theme';
+import {AnimatedPressable} from './AnimatedPressable';
+import {PopBadge, ValidationShakeView} from './MotionPrimitives';
 import {PrimaryButton} from './PrimaryButton';
 import {AnimatedPopupModal} from './TransitionModal';
 
@@ -35,47 +37,65 @@ export function AerionAlertModal({
   onConfirm,
   onCancel,
 }: AerionAlertModalProps) {
+  const closeHandler = onCancel ?? onConfirm;
+
   return (
     <AnimatedPopupModal
       visible={visible}
       tintTone={destructive ? 'emergency' : 'neutral'}
-      onRequestClose={onCancel ?? onConfirm}
-      onBackdropPress={onCancel ?? onConfirm}>
-      <View style={styles.card}>
-        <View
-          style={[
-            styles.iconOrb,
-            destructive ? styles.iconOrbDanger : styles.iconOrbInfo,
-          ]}>
-          {destructive ? (
-            <AlertTriangle size={24} color={COLORS.emergencyRed} />
-          ) : (
-            <Info size={24} color={COLORS.black} />
-          )}
-        </View>
+      onRequestClose={closeHandler}
+      onBackdropPress={closeHandler}>
+      <ValidationShakeView triggerKey={visible && destructive ? title : null}>
+        <View style={styles.card}>
+          <View style={styles.topRow}>
+            <View style={styles.topSpacer} />
+            <PopBadge activeKey={visible}>
+              <View
+                style={[
+                  styles.iconOrb,
+                  destructive ? styles.iconOrbDanger : styles.iconOrbInfo,
+                ]}>
+                {destructive ? (
+                  <AlertTriangle size={24} color={COLORS.emergencyRed} />
+                ) : (
+                  <Info size={24} color={COLORS.black} />
+                )}
+              </View>
+            </PopBadge>
+            <View style={styles.topCloseWrap}>
+              <AnimatedPressable
+                onPress={closeHandler}
+                scaleTo={0.9}
+                style={styles.closeIconBtn}
+                hitSlop={{top: 8, bottom: 8, left: 8, right: 8}}
+                accessibilityRole="button"
+                accessibilityLabel="Dismiss notice">
+                <X size={17} color={COLORS.black} />
+              </AnimatedPressable>
+            </View>
+          </View>
 
-        <Text style={styles.title}>{title}</Text>
-        <Text style={styles.message}>{message}</Text>
+          <Text style={styles.title}>{title}</Text>
+          <Text style={styles.message}>{message}</Text>
 
-        <View style={styles.actionRow}>
-          {cancelLabel && onCancel ? (
+          <View style={styles.actionRow}>
+            {cancelLabel && onCancel ? (
+              <PrimaryButton
+                title={cancelLabel}
+                variant="secondary"
+                onPress={onCancel}
+                style={styles.actionBtn}
+              />
+            ) : null}
             <PrimaryButton
-              title={cancelLabel}
-              variant="secondary"
-              transitionRole="popup"
-              onPress={onCancel}
+              title={confirmLabel}
+              variant={destructive ? 'danger' : 'primary'}
+              onPress={onConfirm}
               style={styles.actionBtn}
             />
-          ) : null}
-          <PrimaryButton
-            title={confirmLabel}
-            variant={destructive ? 'danger' : 'primary'}
-            transitionRole="popup"
-            onPress={onConfirm}
-            style={styles.actionBtn}
-          />
+          </View>
         </View>
-      </View>
+      </ValidationShakeView>
     </AnimatedPopupModal>
   );
 }
@@ -89,14 +109,33 @@ const styles = StyleSheet.create({
     padding: SPACING.xxl,
     ...SHADOWS.elevated,
   },
+  topRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    marginBottom: SPACING.md,
+  },
+  topSpacer: {
+    width: 34,
+  },
+  topCloseWrap: {
+    width: 34,
+    alignItems: 'flex-end',
+  },
+  closeIconBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: COLORS.tonalNeutral,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   iconOrb: {
     width: 52,
     height: 52,
     borderRadius: 26,
     alignItems: 'center',
     justifyContent: 'center',
-    alignSelf: 'center',
-    marginBottom: SPACING.md,
   },
   iconOrbInfo: {
     backgroundColor: COLORS.tonalBlue,

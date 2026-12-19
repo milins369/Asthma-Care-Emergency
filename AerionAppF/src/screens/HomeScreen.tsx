@@ -1,10 +1,5 @@
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
-import {
-  ArrowRight,
-  ChevronDown,
-  MapPin,
-  RefreshCw,
-} from 'lucide-react-native';
+import {ArrowRight, ChevronDown, MapPin, RefreshCw} from 'lucide-react-native';
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {
   RefreshControl,
@@ -16,6 +11,7 @@ import {
 } from 'react-native';
 import Animated, {
   Easing,
+  cancelAnimation,
   useAnimatedStyle,
   useSharedValue,
   withRepeat,
@@ -38,14 +34,13 @@ import {
 import {HeroGreeting} from '../components/HeroGreeting';
 import {LocationSelector} from '../components/LocationSelector';
 import {
-  DashboardTopBar,
-  useHeaderMetrics,
-} from '../components/ScreenHeaderBar';
+  ScrollRevealView,
+  SpinningIcon,
+  useScrollViewportState,
+} from '../components/MotionPrimitives';
+import {DashboardTopBar, useHeaderMetrics} from '../components/ScreenHeaderBar';
+import {ScreenTransitionEntry} from '../components/ReusableSplashScreen';
 import {SideDrawer, type DrawerDestination} from '../components/SideDrawer';
-import {
-  ScreenTransitionStage,
-  useScreenTransition,
-} from '../components/TransitionStage';
 import {useApp} from '../context/AppContext';
 import {DEMO_DEFAULT_LOCATION} from '../data/constants';
 import type {RootStackParamList} from '../navigation/types';
@@ -56,10 +51,15 @@ import {
   MOTION,
   RADII,
   SPACING,
+  TRANSITION_MOTION,
   TYPOGRAPHY,
+  bannerEnter,
+  bannerExit,
   fluidLayout,
   smoothFadeIn,
+  smoothFadeOut,
   staggeredEntry,
+  useReducedMotion,
 } from '../theme/theme';
 import type {AqiReading, LocationData} from '../types/models';
 import {resolveFirstName} from '../utils/validation';
@@ -113,12 +113,11 @@ export function HomeScreen({navigation, route}: Props) {
     switchToDetectedLocation,
   } = useApp();
   const {contentTopPadding} = useHeaderMetrics();
-
+  const reduceMotion = useReducedMotion();
+  const {scrollBottom, handleScroll, handleContainerLayout} =
+    useScrollViewportState();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const scrollViewRef = useRef<ScrollView>(null);
-  const {stageStyle, isTransitioning, triggerExitThen} = useScreenTransition({
-    scrollRef: scrollViewRef,
-  });
 
   const scrollToDashboardTop = useCallback(() => {
     setDrawerOpen(false);
@@ -160,6 +159,11 @@ export function HomeScreen({navigation, route}: Props) {
   // Subtle gliding arrow micro-animation for "View your report ->"
   const arrowNudge = useSharedValue(0);
   useEffect(() => {
+    if (reduceMotion) {
+      cancelAnimation(arrowNudge);
+      arrowNudge.value = 0;
+      return;
+    }
     arrowNudge.value = withRepeat(
       withSequence(
         withTiming(4, {duration: 900, easing: Easing.inOut(Easing.quad)}),
@@ -168,7 +172,8 @@ export function HomeScreen({navigation, route}: Props) {
       -1,
       false,
     );
-  }, [arrowNudge]);
+    return () => cancelAnimation(arrowNudge);
+  }, [arrowNudge, reduceMotion]);
 
   const arrowStyle = useAnimatedStyle(() => ({
     transform: [{translateX: arrowNudge.value}],
@@ -176,11 +181,11 @@ export function HomeScreen({navigation, route}: Props) {
 
   const chevronRotate = useSharedValue(0);
   useEffect(() => {
-    chevronRotate.value = withSpring(
-      destinationExpanded ? 180 : 0,
-      MOTION.snappySpring,
-    );
-  }, [destinationExpanded, chevronRotate]);
+    const target = destinationExpanded ? 180 : 0;
+    chevronRotate.value = reduceMotion
+      ? withTiming(target, {duration: 0})
+      : withSpring(target, MOTION.snappySpring);
+  }, [destinationExpanded, chevronRotate, reduceMotion]);
 
   const chevronStyle = useAnimatedStyle(() => ({
     transform: [{rotate: `${chevronRotate.value}deg`}],
@@ -218,6 +223,8 @@ export function HomeScreen({navigation, route}: Props) {
   const destCountry = destinationLocation.country;
   const destState = destinationLocation.state;
   const destCity = destinationLocation.city;
+  const destStationId = destinationLocation.stationId;
+  const destCountryCode = destinationLocation.countryCode;
 
   useEffect(() => {
     if (destinationExpanded && destCity.trim()) {
@@ -225,9 +232,19 @@ export function HomeScreen({navigation, route}: Props) {
         country: destCountry,
         state: destState,
         city: destCity,
+        ...(destCountryCode ? {countryCode: destCountryCode} : {}),
+        ...(destStationId ? {stationId: destStationId} : {}),
       });
     }
-  }, [destinationExpanded, destCountry, destState, destCity, loadDestinationAqi]);
+  }, [
+    destinationExpanded,
+    destCountry,
+    destState,
+    destCity,
+    destCountryCode,
+    destStationId,
+    loadDestinationAqi,
+  ]);
 
   const handlePullToRefresh = async () => {
     setRefreshing(true);
@@ -250,48 +267,31 @@ export function HomeScreen({navigation, route}: Props) {
   };
 
   const handleDrawerNavigate = (dest: DrawerDestination) => {
-    triggerExitThen(() => {
-      navigation.navigate(dest);
-    });
+    navigation.navigate(dest);
   };
 
-  const handleSignOut = () => {
-    triggerExitThen(async () => {
-      await signOut();
-      navigation.reset({
-        index: 0,
-        routes: [{name: 'SplashRole', params: {skipAnimation: true}}],
-      });
+  const handleSignOut = async () => {
+    await signOut();
+    navigation.reset({
+      index: 0,
+      routes: [{name: 'SplashRole', params: {skipAnimation: true}}],
     });
   };
 
   const handleBottomTab = (tab: BottomTabKey) => {
     if (tab === 'Medications') {
-      triggerExitThen(() => {
-        navigation.navigate('Medications');
-      });
+      navigation.navigate('Medications');
     } else if (tab === 'Tab2') {
-      triggerExitThen(() => {
-        navigation.navigate('PlaceholderTab', {
-          tabNumber: 2,
-          title: 'Respiratory Vitals',
-          subtitle:
-            'Peak flow readings and daily breathing trends will appear here.',
-        });
+      navigation.navigate('PlaceholderTab', {
+        tabNumber: 2,
+        title: 'Respiratory Vitals',
+        subtitle:
+          'Peak flow readings and daily breathing trends will appear here.',
       });
     } else if (tab === 'Tab3') {
-      triggerExitThen(() => {
-        navigation.navigate('PlaceholderTab', {
-          tabNumber: 3,
-          title: 'Trigger Log',
-          subtitle:
-            'Symptom diary and environmental trigger correlation tools coming soon.',
-        });
-      });
+      navigation.navigate('Breathwork');
     } else {
-      triggerExitThen(() => {
-        navigation.navigate('FaqChat');
-      });
+      navigation.navigate('FaqChat');
     }
   };
 
@@ -303,219 +303,240 @@ export function HomeScreen({navigation, route}: Props) {
         barStyle="dark-content"
       />
       <DrawerScaleContainer isDrawerOpen={drawerOpen}>
-        <ScreenTransitionStage
-          stageStyle={stageStyle}
-          isTransitioning={isTransitioning}>
+        <ScreenTransitionEntry
+          duration={TRANSITION_MOTION.screenInDurationMs}
+          translateYStart={8}
+          scaleStart={0.99}>
           <View style={styles.safeArea}>
-          <ScrollView
-            ref={scrollViewRef}
-            style={styles.scroll}
-            contentContainerStyle={[
-              styles.scrollContent,
-              {paddingTop: contentTopPadding},
-            ]}
-            showsVerticalScrollIndicator={false}
-            refreshControl={
-              <RefreshControl
-                refreshing={refreshing}
-                onRefresh={handlePullToRefresh}
-                progressViewOffset={contentTopPadding}
-                tintColor={COLORS.black}
-              />
-            }>
-            {/* One UI Open Editorial Hero Greeting */}
-            <Animated.View
-              entering={staggeredEntry(0)}
-              style={styles.greetingSection}>
-              <HeroGreeting
-                firstName={resolveFirstName(patient) || 'there'}
-                testID="home-greeting"
-              />
-              {session?.role === 'caretaker' ? (
-                <View style={styles.caretakerSessionBadge}>
-                  <Text style={styles.caretakerSessionText}>
-                    Caretaker Access • Monitoring {resolveFirstName(patient)}
-                  </Text>
-                </View>
-              ) : null}
-            </Animated.View>
+            <ScrollView
+              ref={scrollViewRef}
+              style={styles.scroll}
+              contentContainerStyle={[
+                styles.scrollContent,
+                {paddingTop: contentTopPadding},
+              ]}
+              showsVerticalScrollIndicator={false}
+              scrollEventThrottle={16}
+              onScroll={handleScroll}
+              onLayout={handleContainerLayout}
+              refreshControl={
+                <RefreshControl
+                  refreshing={refreshing}
+                  onRefresh={handlePullToRefresh}
+                  progressViewOffset={contentTopPadding}
+                  tintColor={COLORS.black}
+                />
+              }>
+              {/* One UI Open Editorial Hero Greeting */}
+              <Animated.View
+                entering={staggeredEntry(0)}
+                style={styles.greetingSection}>
+                <HeroGreeting
+                  firstName={resolveFirstName(patient) || 'there'}
+                  testID="home-greeting"
+                />
+                {session?.role === 'caretaker' ? (
+                  <View style={styles.caretakerSessionBadge}>
+                    <Text style={styles.caretakerSessionText}>
+                      Caregiver Access • Monitoring {resolveFirstName(patient)}
+                    </Text>
+                  </View>
+                ) : null}
+              </Animated.View>
 
-            {/* Borderless Dashboard & Gliding Report Link */}
-            <Animated.View
-              entering={staggeredEntry(1)}
-              style={styles.sectionBlock}>
-              <ThickEmberText
-                text="Dashboard"
-                size={23}
-                lineHeight={28}
-                strokeWeight={0.5}
-                containerStyle={styles.dashboardTopicWrap}
-                testID="home-dashboard-topic"
-              />
-              <AnimatedPressable
-                onPress={() =>
-                  triggerExitThen(() => navigation.navigate('Report'))
-                }
-                transitionRole="screen"
-                style={styles.reportPillRow}
-                testID="view-report-link">
-                <Text style={styles.reportLinkText}>View your report</Text>
-                <Animated.View style={arrowStyle}>
-                  <ArrowRight size={18} color={COLORS.black} strokeWidth={2} />
-                </Animated.View>
-              </AnimatedPressable>
-            </Animated.View>
-
-            {/* Ambient AQI Hero (No Rigid Box) */}
-            <Animated.View
-              entering={staggeredEntry(2)}
-              style={styles.sectionBlock}>
-              <View style={styles.sectionHeaderRow}>
+              {/* Borderless Dashboard & Gliding Report Link */}
+              <Animated.View
+                entering={staggeredEntry(1)}
+                style={styles.sectionBlock}>
                 <ThickEmberText
-                  text="AQI Alert"
+                  text="Dashboard"
                   size={23}
                   lineHeight={28}
                   strokeWeight={0.5}
-                  testID="home-aqi-topic"
+                  containerStyle={styles.dashboardTopicWrap}
+                  testID="home-dashboard-topic"
                 />
-              </View>
+                <AnimatedPressable
+                  onPress={() => navigation.navigate('Report')}
+                  style={styles.reportPillRow}
+                  testID="view-report-link">
+                  <Text style={styles.reportLinkText}>View your report</Text>
+                  <Animated.View style={arrowStyle}>
+                    <ArrowRight
+                      size={18}
+                      color={COLORS.black}
+                      strokeWidth={2}
+                    />
+                  </Animated.View>
+                </AnimatedPressable>
+              </Animated.View>
 
-              <View style={styles.cityControlRow}>
-                <View style={styles.locationRow}>
-                  <MapPin size={16} color={COLORS.textSecondary} />
-                  <Text style={styles.currentLocationText}>
-                    Current Location:{' '}
-                    <Text style={styles.cityBold} testID="home-current-city">
-                      {displayedLocation?.city || 'Detecting...'}
-                    </Text>
-                    {displayedLocation
-                      ? [displayedLocation.state, displayedLocation.country]
-                          .filter(Boolean)
-                          .map(part => `, ${part}`)
-                          .join('')
-                      : ''}
-                  </Text>
+              {/* Ambient AQI Hero (No Rigid Box) */}
+              <Animated.View
+                entering={staggeredEntry(2)}
+                style={styles.sectionBlock}>
+                <View style={styles.sectionHeaderRow}>
+                  <ThickEmberText
+                    text="AQI Alert"
+                    size={23}
+                    lineHeight={28}
+                    strokeWeight={0.5}
+                    testID="home-aqi-topic"
+                  />
                 </View>
 
-                <AnimatedPressable
-                  onPress={handleRefreshLiveLocation}
-                  disabled={isBusyRefreshing}
-                  style={styles.refreshChip}
-                  hitSlop={{top: 8, bottom: 8, left: 8, right: 8}}
-                  testID="refresh-location-aqi-btn">
-                  <RefreshCw size={13} color={COLORS.black} />
-                  <Text style={styles.refreshChipText}>
-                    {isBusyRefreshing ? 'Refreshing...' : 'Refresh'}
-                  </Text>
-                </AnimatedPressable>
-              </View>
+                <View style={styles.cityControlRow}>
+                  <View style={styles.locationRow}>
+                    <MapPin size={16} color={COLORS.textSecondary} />
+                    <Text style={styles.currentLocationText}>
+                      Current Location:{' '}
+                      <Text style={styles.cityBold} testID="home-current-city">
+                        {displayedLocation?.city || 'Detecting...'}
+                      </Text>
+                      {displayedLocation
+                        ? [displayedLocation.state, displayedLocation.country]
+                            .filter(Boolean)
+                            .map(part => `, ${part}`)
+                            .join('')
+                        : ''}
+                    </Text>
+                  </View>
 
-              {locationMode === 'gps' && locationError && currentAqi ? (
-                <View
-                  style={locationModalStyles.errorBanner}
-                  testID="home-location-error">
-                  <Text style={locationModalStyles.errorBannerText}>
-                    {locationError}
-                  </Text>
                   <AnimatedPressable
                     onPress={handleRefreshLiveLocation}
-                    style={locationModalStyles.retryBtn}>
-                    <Text style={locationModalStyles.retryBtnText}>Retry</Text>
+                    disabled={isBusyRefreshing}
+                    style={styles.refreshChip}
+                    hitSlop={{top: 8, bottom: 8, left: 8, right: 8}}
+                    testID="refresh-location-aqi-btn">
+                    <SpinningIcon spinning={isBusyRefreshing}>
+                      <RefreshCw size={13} color={COLORS.black} />
+                    </SpinningIcon>
+                    <Text style={styles.refreshChipText}>
+                      {isBusyRefreshing ? 'Refreshing...' : 'Refresh'}
+                    </Text>
                   </AnimatedPressable>
                 </View>
-              ) : null}
 
-              <AqiAdvisoryCard
-                reading={currentAqi}
-                loading={isBusyRefreshing}
-                errorMessage={
-                  aqiError ??
-                  (locationMode === 'gps' && !currentAqi ? locationError : null)
-                }
-                onRetry={handleRefreshLiveLocation}
-              />
-            </Animated.View>
-
-            {/* Fluid Morphing Destination AQI Checker */}
-            <Animated.View
-              entering={staggeredEntry(3)}
-              layout={fluidLayout}
-              style={styles.sectionBlock}>
-              <AnimatedPressable
-                onPress={() => setDestinationExpanded(prev => !prev)}
-                style={[
-                  styles.destinationPromptPill,
-                  destinationExpanded && styles.destinationPromptActive,
-                ]}
-                testID="destination-aqi-toggle">
-                <View style={styles.destinationPromptLeft}>
-                  <Text style={styles.destinationPromptTitle}>
-                    Are you going anywhere?
-                  </Text>
-                  <Text style={styles.destinationPromptSub}>
-                    Check air quality & mask guidance before heading out
-                  </Text>
-                </View>
-                <Animated.View style={[styles.chevronCircle, chevronStyle]}>
-                  <ChevronDown size={18} color={COLORS.black} />
-                </Animated.View>
-              </AnimatedPressable>
-
-              {destinationExpanded ? (
-                <Animated.View
-                  entering={smoothFadeIn}
-                  layout={fluidLayout}
-                  style={styles.destinationExpandedPanel}
-                  testID="destination-aqi-panel">
-                  <LocationSelector
-                    value={destinationLocation}
-                    onChange={setDestinationLocation}
-                    compact
-                  />
-                  {destinationLocation.city ? (
-                    <View style={styles.destinationResultWrap}>
-                      <Text style={styles.destinationCityHeader}>
-                        {destinationLocation.city}, {destinationLocation.state}
+                {locationMode === 'gps' && locationError && currentAqi ? (
+                  <Animated.View
+                    entering={bannerEnter}
+                    exiting={bannerExit}
+                    style={locationModalStyles.errorBanner}
+                    testID="home-location-error">
+                    <Text style={locationModalStyles.errorBannerText}>
+                      {locationError}
+                    </Text>
+                    <AnimatedPressable
+                      onPress={handleRefreshLiveLocation}
+                      style={locationModalStyles.retryBtn}>
+                      <Text style={locationModalStyles.retryBtnText}>
+                        Retry
                       </Text>
-                      <AqiAdvisoryCard
-                        reading={destinationAqi}
-                        loading={loadingDestAqi}
-                        errorMessage={destAqiError}
-                        onRetry={() => loadDestinationAqi(destinationLocation)}
-                        labelPrefix="Destination AQI"
-                        heroMode={false}
-                      />
-                    </View>
-                  ) : null}
-                </Animated.View>
-              ) : null}
-            </Animated.View>
+                    </AnimatedPressable>
+                  </Animated.View>
+                ) : null}
 
-            <AqiAttributionFooter
-              attributions={mergeAqiAttributions([
-                currentAqi,
-                destinationExpanded ? destinationAqi : null,
-              ])}
+                <AqiAdvisoryCard
+                  reading={currentAqi}
+                  loading={isBusyRefreshing}
+                  errorMessage={
+                    aqiError ??
+                    (locationMode === 'gps' && !currentAqi
+                      ? locationError
+                      : null)
+                  }
+                  onRetry={handleRefreshLiveLocation}
+                />
+              </Animated.View>
+
+              {/* Fluid Morphing Destination AQI Checker */}
+              <Animated.View
+                entering={staggeredEntry(3)}
+                layout={fluidLayout}
+                style={styles.sectionBlock}>
+                <AnimatedPressable
+                  onPress={() => setDestinationExpanded(prev => !prev)}
+                  style={[
+                    styles.destinationPromptPill,
+                    destinationExpanded && styles.destinationPromptActive,
+                  ]}
+                  testID="destination-aqi-toggle">
+                  <View style={styles.destinationPromptLeft}>
+                    <Text style={styles.destinationPromptTitle}>
+                      Are you going anywhere?
+                    </Text>
+                    <Text style={styles.destinationPromptSub}>
+                      Check air quality & mask guidance before heading out
+                    </Text>
+                  </View>
+                  <Animated.View style={[styles.chevronCircle, chevronStyle]}>
+                    <ChevronDown size={18} color={COLORS.black} />
+                  </Animated.View>
+                </AnimatedPressable>
+
+                {destinationExpanded ? (
+                  <Animated.View
+                    entering={smoothFadeIn}
+                    exiting={smoothFadeOut}
+                    layout={fluidLayout}
+                    style={styles.destinationExpandedPanel}
+                    testID="destination-aqi-panel">
+                    <LocationSelector
+                      value={destinationLocation}
+                      onChange={setDestinationLocation}
+                      compact
+                    />
+                    {destinationLocation.city ? (
+                      <Animated.View
+                        entering={smoothFadeIn}
+                        style={styles.destinationResultWrap}>
+                        <Text style={styles.destinationCityHeader}>
+                          {destinationLocation.city},{' '}
+                          {destinationLocation.state}
+                        </Text>
+                        <AqiAdvisoryCard
+                          reading={destinationAqi}
+                          loading={loadingDestAqi}
+                          errorMessage={destAqiError}
+                          onRetry={() =>
+                            loadDestinationAqi(destinationLocation)
+                          }
+                          labelPrefix="Destination AQI"
+                          heroMode={false}
+                        />
+                      </Animated.View>
+                    ) : null}
+                  </Animated.View>
+                ) : null}
+              </Animated.View>
+
+              <ScrollRevealView scrollBottom={scrollBottom} delayMs={60}>
+                <AqiAttributionFooter
+                  attributions={mergeAqiAttributions([
+                    currentAqi,
+                    destinationExpanded ? destinationAqi : null,
+                  ])}
+                />
+              </ScrollRevealView>
+            </ScrollView>
+
+            {/* Floating Frosted Glass Dock + Elevated Swipe-Up SOS */}
+            <CustomBottomBar
+              activeTab="Home"
+              onSelectTab={handleBottomTab}
+              caretakers={patient?.caretakers ?? []}
+              patientName={resolveFirstName(patient) || 'Patient'}
             />
-          </ScrollView>
 
-          {/* Floating Frosted Glass Dock + Elevated Swipe-Up SOS */}
-          <CustomBottomBar
-            activeTab="Home"
-            onSelectTab={handleBottomTab}
-            caretakers={patient?.caretakers ?? []}
-            patientName={resolveFirstName(patient) || 'Patient'}
-          />
-
-          <DashboardTopBar
-            onMenuPress={() => setDrawerOpen(true)}
-            onBrandPress={scrollToDashboardTop}
-          />
+            <DashboardTopBar
+              onMenuPress={() => setDrawerOpen(true)}
+              onBrandPress={scrollToDashboardTop}
+            />
           </View>
-        </ScreenTransitionStage>
+        </ScreenTransitionEntry>
       </DrawerScaleContainer>
 
-          {/* 50% Right Side Drawer */}
+      {/* 50% Right Side Drawer */}
       <SideDrawer
         visible={drawerOpen}
         onClose={() => setDrawerOpen(false)}

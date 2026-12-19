@@ -17,13 +17,15 @@ import {BrandWordmark} from '../components/BrandWordmark';
 import {ForgotPasswordModal} from '../components/ForgotPasswordModal';
 import {FormInput} from '../components/FormInput';
 import {GoogleContinueButton} from '../components/GoogleContinueButton';
-import {PrimaryButton} from '../components/PrimaryButton';
-import {StackHeader, useHeaderMetrics} from '../components/ScreenHeaderBar';
 import {
-  ScreenTransitionStage,
-  useScreenTransition,
-} from '../components/TransitionStage';
+  HeroFloatDepth,
+  ValidationShakeView,
+} from '../components/MotionPrimitives';
+import {PrimaryButton} from '../components/PrimaryButton';
+import {ScreenTransitionEntry} from '../components/ReusableSplashScreen';
+import {StackHeader, useHeaderMetrics} from '../components/ScreenHeaderBar';
 import {useApp} from '../context/AppContext';
+import {useAdaptiveKeyboardPadding} from '../hooks/useKeyboardInset';
 import type {RootStackParamList} from '../navigation/types';
 import {
   DEMO_SEED_CREDENTIALS,
@@ -35,9 +37,10 @@ import {
   RADII,
   SPACING,
   TYPOGRAPHY,
+  heroReveal,
   smoothFadeIn,
+  smoothFadeOut,
   staggeredEntry,
-  zoomPopEntry,
 } from '../theme/theme';
 import {isValidEmail, isValidPhone} from '../utils/validation';
 
@@ -54,10 +57,9 @@ export function PatientLoginScreen({navigation}: Props) {
   const {setSessionAndPatient, isFirebaseLive, verifyLocationBeforeAuth} =
     useApp();
   const {contentTopPadding} = useHeaderMetrics();
+  const {contentBottomPadding, onKeyboardContainerLayout} =
+    useAdaptiveKeyboardPadding(SPACING.xxxl);
   const scrollViewRef = useRef<ScrollView>(null);
-  const {stageStyle, isTransitioning, triggerExitThen} = useScreenTransition({
-    scrollRef: scrollViewRef,
-  });
 
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
@@ -115,18 +117,16 @@ export function PatientLoginScreen({navigation}: Props) {
         password,
       });
       setSessionAndPatient(session, patient);
-      triggerExitThen(() => {
-        navigation.reset({
-          index: 0,
-          routes: [
-            {
-              name:
-                patient.onboardingCompleted === false
-                  ? 'CompleteProfile'
-                  : 'Home',
-            },
-          ],
-        });
+      navigation.reset({
+        index: 0,
+        routes: [
+          {
+            name:
+              patient.onboardingCompleted === false
+                ? 'CompleteProfile'
+                : 'Home',
+          },
+        ],
       });
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Unable to sign in.';
@@ -157,25 +157,21 @@ export function PatientLoginScreen({navigation}: Props) {
       }
       if (outcome.status === 'authenticated') {
         setSessionAndPatient(outcome.session, outcome.patient);
-        triggerExitThen(() => {
-          navigation.reset({
-            index: 0,
-            routes: [
-              {
-                name:
-                  outcome.patient.onboardingCompleted === false
-                    ? 'CompleteProfile'
-                    : 'Home',
-              },
-            ],
-          });
+        navigation.reset({
+          index: 0,
+          routes: [
+            {
+              name:
+                outcome.patient.onboardingCompleted === false
+                  ? 'CompleteProfile'
+                  : 'Home',
+            },
+          ],
         });
         return;
       }
-      triggerExitThen(() => {
-        navigation.navigate('PatientSignUp', {
-          googlePrefill: outcome.googlePrefill,
-        });
+      navigation.navigate('PatientSignUp', {
+        googlePrefill: outcome.googlePrefill,
       });
     } catch (err) {
       setErrors({
@@ -195,26 +191,30 @@ export function PatientLoginScreen({navigation}: Props) {
       />
       <AmbientCanvasBackground />
 
-      <ScreenTransitionStage
-        stageStyle={stageStyle}
-        isTransitioning={isTransitioning}>
+      <ScreenTransitionEntry duration={300} translateYStart={8} scaleStart={0.96}>
         <KeyboardAvoidingView
           style={styles.flex}
+          onLayout={onKeyboardContainerLayout}
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <ScrollView
             ref={scrollViewRef}
             contentContainerStyle={[
               styles.scrollContent,
-              {paddingTop: contentTopPadding},
+              {
+                paddingTop: contentTopPadding,
+                paddingBottom: contentBottomPadding,
+              },
             ]}
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}>
-            <Animated.View entering={zoomPopEntry(0)} style={styles.brandBlock}>
-              <AppLogo
-                size={92}
-                borderWidth={2}
-                borderColor={COLORS.primaryAccent}
-              />
+            <Animated.View entering={heroReveal(0)} style={styles.brandBlock}>
+              <HeroFloatDepth amplitude={3} scaleRange={0.02}>
+                <AppLogo
+                  size={92}
+                  borderWidth={2}
+                  borderColor={COLORS.primaryAccent}
+                />
+              </HeroFloatDepth>
               <BrandWordmark
                 size={44}
                 lineHeight={50}
@@ -268,7 +268,6 @@ export function PatientLoginScreen({navigation}: Props) {
 
             <AnimatedPressable
               onPress={() => setShowForgotPassword(true)}
-              transitionRole="popup"
               style={styles.forgotLink}
               testID="patient-login-forgot-password">
               <Text style={styles.forgotLinkText}>Forgot Password?</Text>
@@ -276,12 +275,15 @@ export function PatientLoginScreen({navigation}: Props) {
           </Animated.View>
 
           {errors.general ? (
-            <Animated.Text
-              entering={smoothFadeIn}
-              style={styles.generalErrorText}
-              testID="patient-login-error">
-              {errors.general}
-            </Animated.Text>
+            <ValidationShakeView triggerKey={errors.general}>
+              <Animated.Text
+                entering={smoothFadeIn}
+                exiting={smoothFadeOut}
+                style={styles.generalErrorText}
+                testID="patient-login-error">
+                {errors.general}
+              </Animated.Text>
+            </ValidationShakeView>
           ) : null}
 
           <Animated.View entering={staggeredEntry(2)}>
@@ -320,13 +322,10 @@ export function PatientLoginScreen({navigation}: Props) {
             ) : null}
           </Animated.View>
         </ScrollView>
-        </KeyboardAvoidingView>
+      </KeyboardAvoidingView>
 
-        <StackHeader
-          title="Login"
-          onBack={() => triggerExitThen(() => navigation.goBack())}
-        />
-      </ScreenTransitionStage>
+      <StackHeader title="Login" onBack={() => navigation.goBack()} />
+      </ScreenTransitionEntry>
 
       <ForgotPasswordModal
         visible={showForgotPassword}

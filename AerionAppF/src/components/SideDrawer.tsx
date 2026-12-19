@@ -31,8 +31,10 @@ import {
   RADII,
   SHADOWS,
   SPACING,
+  TRANSITION_MOTION,
   TYPOGRAPHY,
   staggeredEntry,
+  useReducedMotion,
 } from '../theme/theme';
 import type {UserRole} from '../types/models';
 import {AnimatedPressable} from './AnimatedPressable';
@@ -66,7 +68,7 @@ const PATIENT_MENU_ITEMS: Array<{
   Icon: typeof User;
 }> = [
   {key: 'Profile', label: 'Your Profile', Icon: User},
-  {key: 'Caretakers', label: "Caretaker's Detail", Icon: Users},
+  {key: 'Caretakers', label: "Caregiver's Detail", Icon: Users},
   {key: 'AiVoiceCall', label: 'AI Voice Call', Icon: PhoneCall},
   {key: 'AboutUs', label: 'About Us', Icon: Info},
 ];
@@ -92,6 +94,7 @@ export function SideDrawer({
   onNavigate,
   onSignOut,
 }: SideDrawerProps) {
+  const reduceMotion = useReducedMotion();
   const menuItems =
     role === 'caretaker' ? CARETAKER_MENU_ITEMS : PATIENT_MENU_ITEMS;
 
@@ -110,16 +113,32 @@ export function SideDrawer({
     if (visible) {
       shouldRenderRef.current = true;
       setShouldRender(true);
-      translateX.value = withSpring(0, MOTION.fluidSheetSpring);
-      backdropOpacity.value = withTiming(1, {duration: 240});
+      if (reduceMotion) {
+        translateX.value = 0;
+        backdropOpacity.value = 1;
+      } else {
+        translateX.value = withSpring(0, MOTION.fluidSheetSpring);
+        backdropOpacity.value = withTiming(1, {
+          duration: TRANSITION_MOTION.drawerOpenDurationMs,
+        });
+      }
     } else if (shouldRenderRef.current) {
-      translateX.value = withTiming(DRAWER_WIDTH, {duration: 220});
-      backdropOpacity.value = withTiming(0, {duration: 180});
-      closeTimerRef.current = setTimeout(() => {
+      if (reduceMotion) {
+        translateX.value = DRAWER_WIDTH;
+        backdropOpacity.value = 0;
         shouldRenderRef.current = false;
         setShouldRender(false);
-        closeTimerRef.current = null;
-      }, 230);
+      } else {
+        translateX.value = withTiming(DRAWER_WIDTH, {
+          duration: TRANSITION_MOTION.drawerCloseDurationMs,
+        });
+        backdropOpacity.value = withTiming(0, {duration: 180});
+        closeTimerRef.current = setTimeout(() => {
+          shouldRenderRef.current = false;
+          setShouldRender(false);
+          closeTimerRef.current = null;
+        }, TRANSITION_MOTION.drawerCloseDurationMs + 16);
+      }
     }
 
     return () => {
@@ -128,7 +147,7 @@ export function SideDrawer({
         closeTimerRef.current = null;
       }
     };
-  }, [visible, translateX, backdropOpacity]);
+  }, [visible, reduceMotion, translateX, backdropOpacity]);
 
   useEffect(() => {
     if (!visible) {
@@ -215,7 +234,6 @@ export function SideDrawer({
             </View>
             <AnimatedPressable
               onPress={onClose}
-              transitionRole="popup"
               style={styles.closeBtn}
               hitSlop={{top: 10, bottom: 10, left: 10, right: 10}}
               accessibilityRole="button"
@@ -232,7 +250,6 @@ export function SideDrawer({
                     onClose();
                     onNavigate(key);
                   }}
-                  transitionRole="screen"
                   style={styles.menuRow}
                   testID={`drawer-item-${key}`}>
                   <View style={styles.menuIconPill}>
@@ -252,7 +269,6 @@ export function SideDrawer({
                 onClose();
                 onSignOut();
               }}
-              transitionRole="screen"
               style={styles.signOutBtn}
               testID="drawer-sign-out">
               <View style={styles.signOutIconPill}>

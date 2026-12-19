@@ -32,11 +32,8 @@ import {
   CustomBottomBar,
   type BottomTabKey,
 } from '../components/CustomBottomBar';
+import {ScreenTransitionEntry} from '../components/ReusableSplashScreen';
 import {AnimatedPopupModal} from '../components/TransitionModal';
-import {
-  ScreenTransitionStage,
-  useScreenTransition,
-} from '../components/TransitionStage';
 import {
   DEFAULT_AI_BACKEND_URL,
   getAiBackendBaseUrl,
@@ -78,7 +75,6 @@ export function FaqChatScreen({navigation}: Props) {
   const {patient, session} = useApp();
   const insets = useSafeAreaInsets();
   const scrollRef = useRef<ScrollView>(null);
-  const {stageStyle, isTransitioning, triggerExitThen} = useScreenTransition();
 
   const patientUid = patient?.patientUid ?? session?.patientUid ?? '';
   const patientName = resolveFirstName(patient) || 'Patient';
@@ -195,29 +191,20 @@ export function FaqChatScreen({navigation}: Props) {
 
   const handleBottomTab = (tab: BottomTabKey) => {
     if (tab === 'Tab4') {
-      triggerExitThen(() => navigation.navigate('Home'));
+      navigation.navigate('Home');
       return;
     }
     if (tab === 'Medications') {
-      triggerExitThen(() => navigation.navigate('Medications'));
+      navigation.navigate('Medications');
     } else if (tab === 'Tab2') {
-      triggerExitThen(() => {
-        navigation.navigate('PlaceholderTab', {
-          tabNumber: 2,
-          title: 'Respiratory Vitals',
-          subtitle:
-            'Peak flow readings and daily breathing trends will appear here.',
-        });
+      navigation.navigate('PlaceholderTab', {
+        tabNumber: 2,
+        title: 'Respiratory Vitals',
+        subtitle:
+          'Peak flow readings and daily breathing trends will appear here.',
       });
     } else {
-      triggerExitThen(() => {
-        navigation.navigate('PlaceholderTab', {
-          tabNumber: 3,
-          title: 'Trigger Log',
-          subtitle:
-            'Symptom diary and environmental trigger correlation tools coming soon.',
-        });
-      });
+      navigation.navigate('Breathwork');
     }
   };
 
@@ -243,9 +230,7 @@ export function FaqChatScreen({navigation}: Props) {
       />
       <AmbientCanvasBackground />
 
-      <ScreenTransitionStage
-        stageStyle={stageStyle}
-        isTransitioning={isTransitioning}>
+      <ScreenTransitionEntry>
         <KeyboardAvoidingView
           style={[styles.container, {paddingTop: topPad}]}
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -259,8 +244,7 @@ export function FaqChatScreen({navigation}: Props) {
             {/* Compact centered header */}
             <View style={styles.headerRow}>
               <AnimatedPressable
-                onPress={() => triggerExitThen(() => navigation.goBack())}
-                transitionRole="screen"
+                onPress={() => navigation.goBack()}
                 style={styles.headerIconBtn}
                 hitSlop={{top: 8, bottom: 8, left: 8, right: 8}}
                 accessibilityRole="button"
@@ -275,7 +259,6 @@ export function FaqChatScreen({navigation}: Props) {
 
               <AnimatedPressable
                 onPress={() => setMenuVisible(true)}
-                transitionRole="popup"
                 style={styles.headerIconBtn}
                 hitSlop={{top: 8, bottom: 8, left: 8, right: 8}}
                 accessibilityRole="button"
@@ -507,7 +490,7 @@ export function FaqChatScreen({navigation}: Props) {
           caretakers={patient?.caretakers ?? []}
           patientName={patientName}
         />
-      </ScreenTransitionStage>
+      </ScreenTransitionEntry>
 
       {/* Options modal */}
       <AnimatedPopupModal

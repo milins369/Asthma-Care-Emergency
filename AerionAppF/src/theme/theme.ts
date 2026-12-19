@@ -1,5 +1,6 @@
 import {AQI_COLORS, COLORS} from './colors';
 import {
+  ENERGETIC_CURVE,
   MOTION,
   POPUP_MOTION,
   PRESS_EASE_OUT,
@@ -7,20 +8,27 @@ import {
   SPLASH_EASE_OUT,
   SPLASH_MOTION,
   TRANSITION_MOTION,
-  TRIGGER_BUTTON_MOTION,
+  bannerEnter,
+  bannerExit,
   fluidLayout,
+  heroReveal,
   isReducedMotionEnabled,
   smoothFadeIn,
   smoothFadeOut,
   staggeredEntry,
+  stepSlideEntry,
+  tooltipEnter,
+  tooltipExit,
   useReducedMotion,
   zoomPopEntry,
+  zoomPopExit,
 } from './motion';
 import {FONT_FAMILIES, TYPOGRAPHY} from './typography';
 
 export {
   AQI_COLORS,
   COLORS,
+  ENERGETIC_CURVE,
   FONT_FAMILIES,
   MOTION,
   POPUP_MOTION,
@@ -29,15 +37,21 @@ export {
   SPLASH_EASE_OUT,
   SPLASH_MOTION,
   TRANSITION_MOTION,
-  TRIGGER_BUTTON_MOTION,
   TYPOGRAPHY,
+  bannerEnter,
+  bannerExit,
   fluidLayout,
+  heroReveal,
   isReducedMotionEnabled,
   smoothFadeIn,
   smoothFadeOut,
   staggeredEntry,
+  stepSlideEntry,
+  tooltipEnter,
+  tooltipExit,
   useReducedMotion,
   zoomPopEntry,
+  zoomPopExit,
 };
 export const FONTS = FONT_FAMILIES;
 

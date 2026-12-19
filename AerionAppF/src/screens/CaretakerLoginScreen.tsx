@@ -20,22 +20,22 @@ import {
   type NameFieldsErrorMap,
 } from '../components/NameFieldsGroup';
 import {PrimaryButton} from '../components/PrimaryButton';
+import {ScreenTransitionEntry} from '../components/ReusableSplashScreen';
 import {StackHeader, useHeaderMetrics} from '../components/ScreenHeaderBar';
-import {
-  ScreenTransitionStage,
-  useScreenTransition,
-} from '../components/TransitionStage';
 import {useApp} from '../context/AppContext';
+import {useAdaptiveKeyboardPadding} from '../hooks/useKeyboardInset';
 import type {RootStackParamList} from '../navigation/types';
 import {DEMO_SEED_CREDENTIALS, loginCaretaker} from '../services/firebase';
+import {HeroFloatDepth, ValidationShakeView} from '../components/MotionPrimitives';
 import {
   COLORS,
   RADII,
   SPACING,
   TYPOGRAPHY,
+  heroReveal,
   smoothFadeIn,
+  smoothFadeOut,
   staggeredEntry,
-  zoomPopEntry,
 } from '../theme/theme';
 import {
   isValidEmail,
@@ -57,10 +57,9 @@ export function CaretakerLoginScreen({navigation}: Props) {
   const {setSessionAndPatient, isFirebaseLive, verifyLocationBeforeAuth} =
     useApp();
   const {contentTopPadding} = useHeaderMetrics();
+  const {contentBottomPadding, onKeyboardContainerLayout} =
+    useAdaptiveKeyboardPadding(SPACING.xxxl);
   const scrollViewRef = useRef<ScrollView>(null);
-  const {stageStyle, isTransitioning, triggerExitThen} = useScreenTransition({
-    scrollRef: scrollViewRef,
-  });
 
   const [firstName, setFirstName] = useState('');
   const [middleName, setMiddleName] = useState('');
@@ -129,18 +128,16 @@ export function CaretakerLoginScreen({navigation}: Props) {
         linkCode,
       });
       setSessionAndPatient(session, patient);
-      triggerExitThen(() => {
-        navigation.reset({
-          index: 0,
-          routes: [{name: 'CaretakerHome'}],
-        });
+      navigation.reset({
+        index: 0,
+        routes: [{name: 'CaretakerHome'}],
       });
     } catch (err) {
       setErrors({
         general:
           err instanceof Error
             ? err.message
-            : 'Unable to verify caretaker credentials.',
+            : 'Unable to verify caregiver credentials.',
       });
     } finally {
       setLoading(false);
@@ -156,26 +153,30 @@ export function CaretakerLoginScreen({navigation}: Props) {
       />
       <AmbientCanvasBackground />
 
-      <ScreenTransitionStage
-        stageStyle={stageStyle}
-        isTransitioning={isTransitioning}>
+      <ScreenTransitionEntry duration={300} translateYStart={8} scaleStart={0.96}>
         <KeyboardAvoidingView
           style={styles.flex}
+          onLayout={onKeyboardContainerLayout}
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <ScrollView
             ref={scrollViewRef}
             contentContainerStyle={[
               styles.scrollContent,
-              {paddingTop: contentTopPadding},
+              {
+                paddingTop: contentTopPadding,
+                paddingBottom: contentBottomPadding,
+              },
             ]}
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}>
-            <Animated.View entering={zoomPopEntry(0)} style={styles.brandBlock}>
-              <AppLogo
-                size={88}
-                borderWidth={2}
-                borderColor={COLORS.primaryAccent}
-              />
+            <Animated.View entering={heroReveal(0)} style={styles.brandBlock}>
+              <HeroFloatDepth amplitude={4} durationMs={3800}>
+                <AppLogo
+                  size={88}
+                  borderWidth={2}
+                  borderColor={COLORS.primaryAccent}
+                />
+              </HeroFloatDepth>
               <BrandWordmark
                 size={42}
                 lineHeight={48}
@@ -255,14 +256,17 @@ export function CaretakerLoginScreen({navigation}: Props) {
             />
           </Animated.View>
 
-          {errors.general ? (
-            <Animated.Text
-              entering={smoothFadeIn}
-              style={styles.generalErrorText}
-              testID="caretaker-login-error">
-              {errors.general}
-            </Animated.Text>
-          ) : null}
+          <ValidationShakeView triggerKey={errors.general}>
+            {errors.general ? (
+              <Animated.Text
+                entering={smoothFadeIn}
+                exiting={smoothFadeOut}
+                style={styles.generalErrorText}
+                testID="caretaker-login-error">
+                {errors.general}
+              </Animated.Text>
+            ) : null}
+          </ValidationShakeView>
 
           <Animated.View entering={staggeredEntry(2)}>
             <PrimaryButton
@@ -280,27 +284,25 @@ export function CaretakerLoginScreen({navigation}: Props) {
                 style={styles.demoHelper}
                 testID="fill-demo-caretaker-btn">
                 <Text style={styles.demoHelperText}>
-                  Demo Mode — Tap to fill seed caretaker
+                  Demo Mode — Tap to fill seed caregiver
                 </Text>
               </AnimatedPressable>
             ) : null}
           </Animated.View>
         </ScrollView>
-        </KeyboardAvoidingView>
+      </KeyboardAvoidingView>
 
-        <StackHeader
-          title="Caretaker Login"
-          onBack={() =>
-            triggerExitThen(() => {
-              if (navigation.canGoBack()) {
-                navigation.goBack();
-              } else {
-                navigation.replace('SplashRole', {skipAnimation: true});
-              }
-            })
+      <StackHeader
+        title="Caregiver Login"
+        onBack={() => {
+          if (navigation.canGoBack()) {
+            navigation.goBack();
+          } else {
+            navigation.replace('SplashRole', {skipAnimation: true});
           }
-        />
-      </ScreenTransitionStage>
+        }}
+      />
+      </ScreenTransitionEntry>
     </View>
   );
 }

@@ -1,7 +1,8 @@
 import React from 'react';
 import {ActivityIndicator, StyleSheet, Text, View} from 'react-native';
+import Animated from 'react-native-reanimated';
 import Svg, {Path} from 'react-native-svg';
-import {COLORS, RADII, SPACING, TYPOGRAPHY} from '../theme/theme';
+import {COLORS, RADII, SPACING, TYPOGRAPHY, smoothFadeIn} from '../theme/theme';
 import {AnimatedPressable} from './AnimatedPressable';
 
 export interface GoogleContinueButtonProps {
@@ -56,7 +57,9 @@ export function GoogleContinueButton({
       accessibilityLabel="Continue with Google"
       testID={testID}>
       {loading ? (
-        <ActivityIndicator size="small" color={COLORS.black} />
+        <Animated.View entering={smoothFadeIn}>
+          <ActivityIndicator size="small" color={COLORS.black} />
+        </Animated.View>
       ) : (
         <View style={styles.innerRow}>
           <GoogleBrandMark />

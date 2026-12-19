@@ -11,6 +11,10 @@ import type {
   LocationData,
   LocationPermissionStatus,
 } from '../types/models';
+import {
+  getCanonicalCountryName,
+  resolveStateNameInCountry,
+} from '../data/locations';
 import {normalizeLocationIdentifiers} from '../utils/locationMatch';
 
 type GeolocationClient =
@@ -21,14 +25,15 @@ const STORAGE_IOS_GRANTED_KEY = '@aerion/ios_location_granted_v1';
 
 const BIGDATACLOUD_REVERSE_ENDPOINT =
   'https://api.bigdatacloud.net/data/reverse-geocode-client';
-const NOMINATIM_REVERSE_ENDPOINT = 'https://nominatim.openstreetmap.org/reverse';
+const NOMINATIM_REVERSE_ENDPOINT =
+  'https://nominatim.openstreetmap.org/reverse';
 
 const PERMISSION_CHECK_TIMEOUT_MS = 2500;
 const PERMISSION_REQUEST_TIMEOUT_MS = 6500;
-export const FOREGROUND_LOCATION_CHECK_INTERVAL_MS = 15 * 60 * 1000;
+export const FOREGROUND_LOCATION_CHECK_INTERVAL_MS = 60 * 1000;
 
 const GEO_POSITION_TIMEOUT_MS = 6000;
-const GEO_MAX_AGE_MS = FOREGROUND_LOCATION_CHECK_INTERVAL_MS;
+const GEO_MAX_AGE_MS = 25 * 1000;
 const REVERSE_GEO_HTTP_TIMEOUT_MS = 10000;
 
 export type LocationErrorCode =
@@ -199,7 +204,11 @@ export async function checkForegroundLocationPermission(): Promise<LocationPermi
       }
     })();
 
-    return withTimeout(checkPromise, PERMISSION_CHECK_TIMEOUT_MS, () => 'denied');
+    return withTimeout(
+      checkPromise,
+      PERMISSION_CHECK_TIMEOUT_MS,
+      () => 'denied',
+    );
   }
 
   // iOS: check stored consent state silently without triggering OS dialog prematurely
@@ -293,7 +302,11 @@ export async function requestForegroundLocationPermission(): Promise<LocationPer
       }
     });
 
-    return withTimeout(iosRequest, PERMISSION_REQUEST_TIMEOUT_MS, () => 'denied');
+    return withTimeout(
+      iosRequest,
+      PERMISSION_REQUEST_TIMEOUT_MS,
+      () => 'denied',
+    );
   };
 
   const tracked = runRequest().finally(() => {
@@ -441,7 +454,9 @@ function requestSinglePosition(
  * (still capped to approximate accuracy because only ACCESS_COARSE_LOCATION is declared)
  * when network provider is disabled on emulators/devices.
  */
-export async function getDeviceCoordinates(): Promise<GeoCoordinates> {
+export async function getDeviceCoordinates(
+  options: {maximumAgeMs?: number} = {},
+): Promise<GeoCoordinates> {
   const client = ensureGeolocationConfigured();
   if (!client) {
     throw new LocationServiceError(
@@ -450,11 +465,18 @@ export async function getDeviceCoordinates(): Promise<GeoCoordinates> {
     );
   }
 
+  const maxAge =
+    typeof options.maximumAgeMs === 'number' &&
+    Number.isFinite(options.maximumAgeMs) &&
+    options.maximumAgeMs >= 0
+      ? options.maximumAgeMs
+      : GEO_MAX_AGE_MS;
+
   try {
     return await requestSinglePosition(client, {
       enableHighAccuracy: false,
       timeout: GEO_POSITION_TIMEOUT_MS,
-      maximumAge: GEO_MAX_AGE_MS,
+      maximumAge: maxAge,
     });
   } catch (err) {
     if (
@@ -466,7 +488,7 @@ export async function getDeviceCoordinates(): Promise<GeoCoordinates> {
         return await requestSinglePosition(client, {
           enableHighAccuracy: true,
           timeout: GEO_POSITION_TIMEOUT_MS + 2000,
-          maximumAge: GEO_MAX_AGE_MS,
+          maximumAge: maxAge,
         });
       } catch (fallbackErr) {
         if (
@@ -498,6 +520,9 @@ interface BigDataCloudResponse {
 interface NominatimResponse {
   place_id?: number;
   address?: {
+    suburb?: string;
+    neighbourhood?: string;
+    city_district?: string;
     city?: string;
     town?: string;
     village?: string;
@@ -509,6 +534,63 @@ interface NominatimResponse {
     country_code?: string;
     'ISO3166-2-lvl4'?: string;
   };
+}
+
+function cleanAdminPlaceToken(raw: string): string {
+  return raw
+    .replace(
+      /\b(district|taluka|tehsil|subdistrict|county|municipality|municipal corporation|metropolitan region)\b/gi,
+      ' ',
+    )
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function extractParentCityFromAdminList(
+  adminList: Array<{name?: string; order?: number}> | undefined,
+  state: string,
+  country: string,
+  city: string,
+): string | undefined {
+  if (!Array.isArray(adminList) || adminList.length === 0) {
+    return undefined;
+  }
+  const stateLower = state.trim().toLowerCase();
+  const countryLower = country.trim().toLowerCase();
+  const cityLower = cleanAdminPlaceToken(city).toLowerCase();
+
+  // Prefer explicit district/county entries first (e.g. "Mehsana district" -> "Mehsana", "Ahmedabad district" -> "Ahmedabad")
+  for (let i = adminList.length - 1; i >= 0; i--) {
+    const raw = adminList[i]?.name?.trim() || '';
+    if (!raw || !/\b(district|county|municipality|metropolitan)\b/i.test(raw)) {
+      continue;
+    }
+    const cleaned = cleanAdminPlaceToken(raw);
+    const cleanedLower = cleaned.toLowerCase();
+    if (
+      cleaned &&
+      cleanedLower !== stateLower &&
+      cleanedLower !== countryLower
+    ) {
+      return cleaned;
+    }
+  }
+
+  for (let i = adminList.length - 1; i >= 0; i--) {
+    const raw = adminList[i]?.name?.trim() || '';
+    const cleaned = cleanAdminPlaceToken(raw);
+    const cleanedLower = cleaned.toLowerCase();
+    if (
+      cleaned &&
+      cleanedLower !== stateLower &&
+      cleanedLower !== countryLower &&
+      cleanedLower !== cityLower
+    ) {
+      return cleaned;
+    }
+  }
+
+  return undefined;
 }
 
 async function fetchHttpsJsonWithTimeout<T>(
@@ -548,26 +630,29 @@ async function fetchHttpsJsonWithTimeout<T>(
 export async function reverseGeocodeCoordinates(
   coords: GeoCoordinates,
 ): Promise<LocationData> {
-  if (
-    !Number.isFinite(coords.latitude) ||
-    !Number.isFinite(coords.longitude)
-  ) {
+  if (!Number.isFinite(coords.latitude) || !Number.isFinite(coords.longitude)) {
     throw new LocationServiceError(
       'geocode-failed',
       'Invalid device coordinates.',
     );
   }
 
-  const latParam = encodeURIComponent(String(Number(coords.latitude.toFixed(4))));
-  const lonParam = encodeURIComponent(String(Number(coords.longitude.toFixed(4))));
+  const latParam = encodeURIComponent(
+    String(Number(coords.latitude.toFixed(4))),
+  );
+  const lonParam = encodeURIComponent(
+    String(Number(coords.longitude.toFixed(4))),
+  );
 
   try {
     const bdcUrl = `${BIGDATACLOUD_REVERSE_ENDPOINT}?latitude=${latParam}&longitude=${lonParam}&localityLanguage=en`;
     const bdc = await fetchHttpsJsonWithTimeout<BigDataCloudResponse>(bdcUrl);
 
-    const country = bdc.countryName?.trim() || '';
+    const rawCountry = bdc.countryName?.trim() || '';
     const countryCode = bdc.countryCode?.trim().toUpperCase() || undefined;
-    const state = bdc.principalSubdivision?.trim() || '';
+    const country = getCanonicalCountryName(rawCountry, countryCode);
+    const rawState = bdc.principalSubdivision?.trim() || '';
+    const state = resolveStateNameInCountry(country, rawState);
     const regionCode =
       bdc.principalSubdivisionCode?.trim().toUpperCase() || undefined;
     const adminCity =
@@ -576,51 +661,76 @@ export async function reverseGeocodeCoordinates(
         .reverse()
         .find(item => item.name && item.name !== state && item.name !== country)
         ?.name?.trim() || '';
-    const city = (
-      bdc.city?.trim() ||
-      bdc.locality?.trim() ||
-      adminCity ||
-      state
-    ).trim();
+    const rawLocality = cleanAdminPlaceToken(bdc.locality?.trim() || '');
+    const city = (bdc.city?.trim() || rawLocality || adminCity || state).trim();
+    const localArea =
+      rawLocality && rawLocality.toLowerCase() !== city.toLowerCase()
+        ? rawLocality
+        : cleanAdminPlaceToken(city);
+    const parentCity = extractParentCityFromAdminList(
+      bdc.localityInfo?.administrative,
+      state,
+      country,
+      city,
+    );
 
     if (country && city) {
-      return normalizeLocationIdentifiers({
+      const normalized = normalizeLocationIdentifiers({
         country,
         state: state || city,
         city,
         countryCode,
         regionCode,
       });
+      return {
+        ...normalized,
+        ...(localArea ? {localArea} : {}),
+        ...(parentCity ? {parentCity} : {}),
+      };
     }
   } catch {
     // Fall back to OpenStreetMap Nominatim over HTTPS
   }
 
   try {
-    const osmUrl = `${NOMINATIM_REVERSE_ENDPOINT}?format=jsonv2&lat=${latParam}&lon=${lonParam}&zoom=10&addressdetails=1`;
+    const osmUrl = `${NOMINATIM_REVERSE_ENDPOINT}?format=jsonv2&lat=${latParam}&lon=${lonParam}&zoom=14&addressdetails=1`;
     const osm = await fetchHttpsJsonWithTimeout<NominatimResponse>(osmUrl, {
       'User-Agent': 'AerionMobileApp/1.0',
     });
     const addr = osm.address;
 
-    const country = addr?.country?.trim() || '';
+    const rawCountry = addr?.country?.trim() || '';
     const countryCode = addr?.country_code?.trim().toUpperCase() || undefined;
-    const state = addr?.state?.trim() || addr?.state_district?.trim() || '';
+    const country = getCanonicalCountryName(rawCountry, countryCode);
+    const rawState = addr?.state?.trim() || addr?.state_district?.trim() || '';
+    const state = resolveStateNameInCountry(country, rawState);
     const regionCode =
       addr?.['ISO3166-2-lvl4']?.trim().toUpperCase() || undefined;
-    const city =
+    const fineArea = cleanAdminPlaceToken(
+      addr?.suburb?.trim() ||
+        addr?.neighbourhood?.trim() ||
+        addr?.village?.trim() ||
+        addr?.town?.trim() ||
+        '',
+    );
+    const city = (
       addr?.city?.trim() ||
       addr?.town?.trim() ||
       addr?.village?.trim() ||
       addr?.municipality?.trim() ||
-      addr?.county?.trim() ||
-      addr?.state_district?.trim() ||
-      state;
+      cleanAdminPlaceToken(addr?.county?.trim() || '') ||
+      cleanAdminPlaceToken(addr?.state_district?.trim() || '') ||
+      state
+    ).trim();
+    const parentCity =
+      cleanAdminPlaceToken(
+        addr?.city?.trim() || addr?.state_district?.trim() || '',
+      ) || undefined;
     const placeId =
       typeof osm.place_id === 'number' ? `osm:${osm.place_id}` : undefined;
 
     if (country && city) {
-      return normalizeLocationIdentifiers({
+      const normalized = normalizeLocationIdentifiers({
         country,
         state: state || city,
         city,
@@ -628,6 +738,15 @@ export async function reverseGeocodeCoordinates(
         regionCode,
         placeId,
       });
+      return {
+        ...normalized,
+        ...(fineArea || cleanAdminPlaceToken(city)
+          ? {localArea: fineArea || cleanAdminPlaceToken(city)}
+          : {}),
+        ...(parentCity && parentCity.toLowerCase() !== state.toLowerCase()
+          ? {parentCity}
+          : {}),
+      };
     }
   } catch {
     // Propagate clean failure below without fabricating a fake city

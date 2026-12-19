@@ -61,10 +61,12 @@ describe('Aerion screen & shell UI smoke tests', () => {
     let tree: ReactTestRenderer.ReactTestRenderer;
     await ReactTestRenderer.act(async () => {
       tree = ReactTestRenderer.create(
-        <AboutUsScreen
-          navigation={mockNavigation}
-          route={{key: 'AboutUs', name: 'AboutUs'}}
-        />,
+        <AppProvider>
+          <AboutUsScreen
+            navigation={mockNavigation}
+            route={{key: 'AboutUs', name: 'AboutUs'}}
+          />
+        </AppProvider>,
       );
     });
     expect(
@@ -185,40 +187,50 @@ describe('Aerion screen & shell UI smoke tests', () => {
       expect(bgTree!.root.findByProps({testID: `blood-group-${bg}`})).toBeTruthy();
     }
 
-    await ReactTestRenderer.act(async () => {
-      ReactTestRenderer.create(
-        <AppProvider>
-          <HomeScreen
-            navigation={mockNavigation}
-            route={{key: 'Home', name: 'Home'}}
-          />
-          <CompleteProfileScreen
-            navigation={mockNavigation}
-            route={{key: 'CompleteProfile', name: 'CompleteProfile'}}
-          />
-          <MedicationsScreen
-            navigation={mockNavigation}
-            route={{key: 'Medications', name: 'Medications'}}
-          />
-          <ProfileScreen
-            navigation={mockNavigation}
-            route={{key: 'Profile', name: 'Profile'}}
-          />
-          <CaretakerHomeScreen
-            navigation={mockNavigation}
-            route={{key: 'CaretakerHome', name: 'CaretakerHome'}}
-          />
-          <CaretakerProfileScreen
-            navigation={mockNavigation}
-            route={{key: 'CaretakerProfile', name: 'CaretakerProfile'}}
-          />
-          <PatientDetailScreen
-            navigation={mockNavigation}
-            route={{key: 'PatientDetail', name: 'PatientDetail'}}
-          />
-        </AppProvider>,
-      );
-    });
+    const originalFetch = global.fetch;
+    global.fetch = jest.fn().mockRejectedValue(new Error('Offline in unit test'));
+    let allScreensTree!: ReactTestRenderer.ReactTestRenderer;
+    try {
+      await ReactTestRenderer.act(async () => {
+        allScreensTree = ReactTestRenderer.create(
+          <AppProvider>
+            <HomeScreen
+              navigation={mockNavigation}
+              route={{key: 'Home', name: 'Home'}}
+            />
+            <CompleteProfileScreen
+              navigation={mockNavigation}
+              route={{key: 'CompleteProfile', name: 'CompleteProfile'}}
+            />
+            <MedicationsScreen
+              navigation={mockNavigation}
+              route={{key: 'Medications', name: 'Medications'}}
+            />
+            <ProfileScreen
+              navigation={mockNavigation}
+              route={{key: 'Profile', name: 'Profile'}}
+            />
+            <CaretakerHomeScreen
+              navigation={mockNavigation}
+              route={{key: 'CaretakerHome', name: 'CaretakerHome'}}
+            />
+            <CaretakerProfileScreen
+              navigation={mockNavigation}
+              route={{key: 'CaretakerProfile', name: 'CaretakerProfile'}}
+            />
+            <PatientDetailScreen
+              navigation={mockNavigation}
+              route={{key: 'PatientDetail', name: 'PatientDetail'}}
+            />
+          </AppProvider>,
+        );
+      });
+    } finally {
+      await ReactTestRenderer.act(async () => {
+        allScreensTree?.unmount();
+      });
+      global.fetch = originalFetch;
+    }
   });
 
   test('ProfileScreen defaults to read-only View Mode and unlocks edit controls only after pressing Edit', async () => {
@@ -359,15 +371,16 @@ describe('Aerion screen & shell UI smoke tests', () => {
     spy.mockRestore();
   });
 
-  test('enforces transition micro-interaction timings, enlarged wordmark scale, and CompleteProfile multi-step Yes/No transitions', async () => {
-    expect(TRANSITION_MOTION.pressScale).toBe(0.97);
-    expect(TRANSITION_MOTION.pressDurationMs).toBe(100);
+  test('enforces smooth transition timings, enlarged wordmark scale, and CompleteProfile multi-step Yes/No transitions', async () => {
+    expect(TRANSITION_MOTION.pressScale).toBe(0.965);
+    expect(TRANSITION_MOTION.pressInDurationMs).toBe(90);
+    expect(TRANSITION_MOTION.pressOutDurationMs).toBe(160);
     expect(TRANSITION_MOTION.hoverLiftY).toBe(-1);
     expect(TRANSITION_MOTION.hoverDurationMs).toBe(150);
-    expect(TRANSITION_MOTION.screenOutDurationMs).toBe(220);
-    expect(TRANSITION_MOTION.screenOutTranslateY).toBe(-8);
-    expect(TRANSITION_MOTION.screenInDurationMs).toBe(380);
+    expect(TRANSITION_MOTION.screenInDurationMs).toBe(320);
     expect(TRANSITION_MOTION.screenInTranslateY).toBe(10);
+    expect(TRANSITION_MOTION.tabFadeDurationMs).toBe(240);
+    expect(TRANSITION_MOTION.stepTransitionDurationMs).toBe(260);
     expect(TRANSITION_MOTION.stepPillDurationMs).toBe(300);
 
     expect(TYPOGRAPHY.brandWordmark.fontSize).toBeGreaterThanOrEqual(38);
@@ -392,7 +405,7 @@ describe('Aerion screen & shell UI smoke tests', () => {
       tree.root.findByProps({testID: 'step-progress-bar'}),
     ).toBeTruthy();
 
-    // Select a trigger and click Next (waits 220ms screen-out + 380ms screen-in)
+    // Select a trigger and click Next -> transitions immediately with Reanimated step slide
     const dustChip = tree.root.findByProps({testID: 'trigger-checkbox-Dust'});
     await ReactTestRenderer.act(async () => {
       dustChip.props.onPress();
@@ -400,7 +413,6 @@ describe('Aerion screen & shell UI smoke tests', () => {
     const nextBtn1 = tree.root.findByProps({testID: 'onboarding-next-btn'});
     await ReactTestRenderer.act(async () => {
       nextBtn1.props.onPress();
-      jest.advanceTimersByTime(650);
     });
 
     expect(
@@ -411,7 +423,6 @@ describe('Aerion screen & shell UI smoke tests', () => {
     const nextBtn2 = tree.root.findByProps({testID: 'onboarding-next-btn'});
     await ReactTestRenderer.act(async () => {
       nextBtn2.props.onPress();
-      jest.advanceTimersByTime(650);
     });
 
     expect(
@@ -422,7 +433,6 @@ describe('Aerion screen & shell UI smoke tests', () => {
     const yesChoice = tree.root.findByProps({testID: 'residency-yes'});
     await ReactTestRenderer.act(async () => {
       yesChoice.props.onPress();
-      jest.advanceTimersByTime(650);
     });
 
     expect(

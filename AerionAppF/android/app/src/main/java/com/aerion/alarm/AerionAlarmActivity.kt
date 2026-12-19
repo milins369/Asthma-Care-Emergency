@@ -203,7 +203,7 @@ class AerionAlarmActivity : Activity() {
         val dosagePill = TextView(this).apply {
             text = "$dosageType \u2022 ${formatTime12(time24)}"
             typeface = emberBold
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f)
             setTextColor(Color.BLACK)
             background = dosageChipBg
             setPadding(dp(14), dp(7), dp(14), dp(7))

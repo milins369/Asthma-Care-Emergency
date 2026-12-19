@@ -8,7 +8,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import Svg, {Defs, RadialGradient, Rect, Stop} from 'react-native-svg';
-import {COLORS, useReducedMotion} from '../theme/theme';
+import {COLORS, smoothFadeIn, useReducedMotion} from '../theme/theme';
 
 // 48 seconds per slow clockwise 360-deg orbit on opposite corners
 const ORBIT_DURATION_MS = 48000;
@@ -80,74 +80,76 @@ export function AmbientCanvasBackground() {
       pointerEvents="none"
       style={styles.container}
       testID="ambient-canvas-background">
-      <Animated.View
-        style={[
-          styles.orbFrame,
-          {width: orbSize, height: orbSize, left: baseLeft, top: baseTop},
-          bottomLeftWarmStyle,
-        ]}>
-        <Svg width="100%" height="100%">
-          <Defs>
-            <RadialGradient id={warmGradientId} cx="50%" cy="50%" r="50%">
-              <Stop
-                offset="0%"
-                stopColor={COLORS.warmAlert}
-                stopOpacity="0.28"
-              />
-              <Stop
-                offset="45%"
-                stopColor={COLORS.warmAlert}
-                stopOpacity="0.11"
-              />
-              <Stop
-                offset="78%"
-                stopColor={COLORS.warmAlert}
-                stopOpacity="0.02"
-              />
-              <Stop
-                offset="100%"
-                stopColor={COLORS.warmAlert}
-                stopOpacity="0"
-              />
-            </RadialGradient>
-          </Defs>
-          <Rect width="100%" height="100%" fill={`url(#${warmGradientId})`} />
-        </Svg>
-      </Animated.View>
+      <Animated.View entering={smoothFadeIn} style={StyleSheet.absoluteFill}>
+        <Animated.View
+          style={[
+            styles.orbFrame,
+            {width: orbSize, height: orbSize, left: baseLeft, top: baseTop},
+            bottomLeftWarmStyle,
+          ]}>
+          <Svg width="100%" height="100%">
+            <Defs>
+              <RadialGradient id={warmGradientId} cx="50%" cy="50%" r="50%">
+                <Stop
+                  offset="0%"
+                  stopColor={COLORS.warmAlert}
+                  stopOpacity="0.28"
+                />
+                <Stop
+                  offset="45%"
+                  stopColor={COLORS.warmAlert}
+                  stopOpacity="0.11"
+                />
+                <Stop
+                  offset="78%"
+                  stopColor={COLORS.warmAlert}
+                  stopOpacity="0.02"
+                />
+                <Stop
+                  offset="100%"
+                  stopColor={COLORS.warmAlert}
+                  stopOpacity="0"
+                />
+              </RadialGradient>
+            </Defs>
+            <Rect width="100%" height="100%" fill={`url(#${warmGradientId})`} />
+          </Svg>
+        </Animated.View>
 
-      <Animated.View
-        style={[
-          styles.orbFrame,
-          {width: orbSize, height: orbSize, left: baseLeft, top: baseTop},
-          topRightBlueStyle,
-        ]}>
-        <Svg width="100%" height="100%">
-          <Defs>
-            <RadialGradient id={blueGradientId} cx="50%" cy="50%" r="50%">
-              <Stop
-                offset="0%"
-                stopColor={COLORS.primaryAccent}
-                stopOpacity="0.22"
-              />
-              <Stop
-                offset="45%"
-                stopColor={COLORS.primaryAccent}
-                stopOpacity="0.08"
-              />
-              <Stop
-                offset="78%"
-                stopColor={COLORS.primaryAccent}
-                stopOpacity="0.02"
-              />
-              <Stop
-                offset="100%"
-                stopColor={COLORS.primaryAccent}
-                stopOpacity="0"
-              />
-            </RadialGradient>
-          </Defs>
-          <Rect width="100%" height="100%" fill={`url(#${blueGradientId})`} />
-        </Svg>
+        <Animated.View
+          style={[
+            styles.orbFrame,
+            {width: orbSize, height: orbSize, left: baseLeft, top: baseTop},
+            topRightBlueStyle,
+          ]}>
+          <Svg width="100%" height="100%">
+            <Defs>
+              <RadialGradient id={blueGradientId} cx="50%" cy="50%" r="50%">
+                <Stop
+                  offset="0%"
+                  stopColor={COLORS.primaryAccent}
+                  stopOpacity="0.22"
+                />
+                <Stop
+                  offset="45%"
+                  stopColor={COLORS.primaryAccent}
+                  stopOpacity="0.08"
+                />
+                <Stop
+                  offset="78%"
+                  stopColor={COLORS.primaryAccent}
+                  stopOpacity="0.02"
+                />
+                <Stop
+                  offset="100%"
+                  stopColor={COLORS.primaryAccent}
+                  stopOpacity="0"
+                />
+              </RadialGradient>
+            </Defs>
+            <Rect width="100%" height="100%" fill={`url(#${blueGradientId})`} />
+          </Svg>
+        </Animated.View>
       </Animated.View>
     </View>
   );

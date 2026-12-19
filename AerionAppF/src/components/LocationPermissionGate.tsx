@@ -28,6 +28,7 @@ import {AmbientSurface} from './AmbientSurface';
 import {AppLogo} from './AppLogo';
 import {BrandWordmark} from './BrandWordmark';
 import {FadeUpEntry} from './FadeUpEntry';
+import {HeroFloatDepth, PopBadge} from './MotionPrimitives';
 import {PrimaryButton} from './PrimaryButton';
 
 /**
@@ -153,7 +154,7 @@ export function LocationPermissionGate({
 
   const getDescription = () => {
     if (isExplanation) {
-      return 'Aerion uses approximate foreground location while open to identify your country, state/region, and city for live AQI and linked caretaker alerts. Raw GPS is never stored.';
+      return 'Aerion uses approximate foreground location while open to identify your country, state/region, and city for live AQI and linked caregiver alerts. Raw GPS is never stored.';
     }
     if (isServicesOff) {
       return 'Turn on device Location / GPS in Settings so Aerion can check air quality in your area.';
@@ -199,17 +200,21 @@ export function LocationPermissionGate({
           }
           borderRadius={RADII.squircle}
           style={styles.card}>
-          <View style={styles.iconCircle}>
-            {isServicesOff || isBlocked || isUnavailable ? (
-              <ShieldAlert
-                size={28}
-                color={COLORS.emergencyRed}
-                strokeWidth={1.85}
-              />
-            ) : (
-              <MapPin size={28} color={COLORS.black} strokeWidth={1.85} />
-            )}
-          </View>
+          <HeroFloatDepth amplitude={4} durationMs={3600}>
+            <PopBadge activeKey={effectiveStatus}>
+              <View style={styles.iconCircle}>
+                {isServicesOff || isBlocked || isUnavailable ? (
+                  <ShieldAlert
+                    size={28}
+                    color={COLORS.emergencyRed}
+                    strokeWidth={1.85}
+                  />
+                ) : (
+                  <MapPin size={28} color={COLORS.black} strokeWidth={1.85} />
+                )}
+              </View>
+            </PopBadge>
+          </HeroFloatDepth>
 
           <Text style={styles.title} testID="location-gate-title">
             {getTitle()}

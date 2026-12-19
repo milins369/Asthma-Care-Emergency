@@ -22,12 +22,9 @@ import {
 } from '../components/NameFieldsGroup';
 import {PasswordConfirmModal} from '../components/PasswordConfirmModal';
 import {PrimaryButton} from '../components/PrimaryButton';
+import {ScreenTransitionEntry} from '../components/ReusableSplashScreen';
 import {StackHeader, useHeaderMetrics} from '../components/ScreenHeaderBar';
 import {AnimatedPopupModal} from '../components/TransitionModal';
-import {
-  ScreenTransitionStage,
-  useScreenTransition,
-} from '../components/TransitionStage';
 import {useApp} from '../context/AppContext';
 import {MAX_CARETAKERS, MIN_CARETAKERS} from '../data/constants';
 import type {RootStackParamList} from '../navigation/types';
@@ -63,9 +60,6 @@ export function CaretakersScreen({navigation}: Props) {
   const {patient, updateCaretakers, isFirebaseLive} = useApp();
   const {contentTopPadding} = useHeaderMetrics();
   const scrollViewRef = useRef<ScrollView>(null);
-  const {stageStyle, isTransitioning, triggerExitThen} = useScreenTransition({
-    scrollRef: scrollViewRef,
-  });
   const caretakers = patient?.caretakers ?? [];
 
   const [modalVisible, setModalVisible] = useState(false);
@@ -94,7 +88,7 @@ export function CaretakersScreen({navigation}: Props) {
     if (caretakers.length >= MAX_CARETAKERS) {
       setAlertState({
         title: 'Maximum Reached',
-        message: `You can register up to ${MAX_CARETAKERS} caretakers.`,
+        message: `You can register up to ${MAX_CARETAKERS} caregivers.`,
         confirmLabel: 'OK',
       });
       return;
@@ -181,7 +175,7 @@ export function CaretakersScreen({navigation}: Props) {
     } catch (err) {
       setErrors({
         general:
-          err instanceof Error ? err.message : 'Unable to save caretaker.',
+          err instanceof Error ? err.message : 'Unable to save caregiver.',
       });
     } finally {
       setSaving(false);
@@ -228,12 +222,10 @@ export function CaretakersScreen({navigation}: Props) {
       />
       <AmbientCanvasBackground />
 
-      <ScreenTransitionStage
-        stageStyle={stageStyle}
-        isTransitioning={isTransitioning}>
+      <ScreenTransitionEntry duration={280} translateYStart={6} scaleStart={0.992}>
         <ScrollView
           ref={scrollViewRef}
-          contentContainerStyle={[
+        contentContainerStyle={[
             styles.scrollContent,
             {paddingTop: contentTopPadding},
           ]}
@@ -242,7 +234,7 @@ export function CaretakersScreen({navigation}: Props) {
           entering={staggeredEntry(0)}
           style={styles.countHeader}>
           <Text style={styles.countText}>
-            Registered Caretakers ({caretakers.length}/{MAX_CARETAKERS})
+            Registered Caregivers ({caretakers.length}/{MAX_CARETAKERS})
           </Text>
         </Animated.View>
 
@@ -252,9 +244,9 @@ export function CaretakersScreen({navigation}: Props) {
               backgroundColor={COLORS.tonalNeutral}
               borderRadius={RADII.squircle}
               style={styles.emptyCard}>
-              <Text style={styles.emptyTitle}>No Caretakers Linked</Text>
+              <Text style={styles.emptyTitle}>No Caregivers Linked</Text>
               <Text style={styles.emptyBody}>
-                Caretakers are optional. Add up to 4 trusted people and each
+                Caregivers are optional. Add up to 4 trusted people and each
                 will get their own unique Patient Link Code.
               </Text>
             </AmbientSurface>
@@ -274,12 +266,11 @@ export function CaretakersScreen({navigation}: Props) {
               style={styles.cardSurface}>
               <View style={styles.cardTop}>
                 <View style={styles.badgePill}>
-                  <Text style={styles.cardBadge}>Caretaker {index + 1}</Text>
+                  <Text style={styles.cardBadge}>Caregiver {index + 1}</Text>
                 </View>
                 <View style={styles.cardActions}>
                   <AnimatedPressable
                     onPress={() => openEditModal(ct)}
-                    transitionRole="popup"
                     style={styles.actionIconBtn}
                     testID={`edit-caretaker-${index + 1}`}>
                     <Edit3 size={15} color={COLORS.black} />
@@ -287,7 +278,6 @@ export function CaretakersScreen({navigation}: Props) {
                   {caretakers.length > MIN_CARETAKERS ? (
                     <AnimatedPressable
                       onPress={() => handleDelete(ct)}
-                      transitionRole="popup"
                       style={[styles.actionIconBtn, styles.deleteIconBtn]}
                       testID={`delete-caretaker-${index + 1}`}>
                       <Trash2 size={15} color={COLORS.black} />
@@ -334,26 +324,25 @@ export function CaretakersScreen({navigation}: Props) {
         {caretakers.length < MAX_CARETAKERS ? (
           <AnimatedPressable
             onPress={openAddModal}
-            transitionRole="popup"
             style={styles.addBtn}
             testID="caretakers-add-btn">
             <Plus size={18} color={COLORS.black} />
-            <Text style={styles.addBtnText}>Add Caretaker</Text>
+            <Text style={styles.addBtnText}>Add Caregiver</Text>
           </AnimatedPressable>
         ) : (
           <View style={styles.limitBanner}>
             <Text style={styles.limitBannerText}>
-              Maximum of 4 caretakers reached.
+              Maximum of 4 caregivers reached.
             </Text>
           </View>
         )}
         </ScrollView>
 
-        <StackHeader
-          title="Caretaker's Detail"
-          onBack={() => triggerExitThen(() => navigation.goBack())}
-        />
-      </ScreenTransitionStage>
+      <StackHeader
+        title="Caregiver's Detail"
+        onBack={() => navigation.goBack()}
+      />
+      </ScreenTransitionEntry>
 
       <AnimatedPopupModal
         visible={modalVisible}
@@ -362,19 +351,22 @@ export function CaretakersScreen({navigation}: Props) {
         <View style={styles.modalCard}>
           <View style={styles.modalHeader}>
             <Text style={styles.modalTitle}>
-              {editingId ? 'Edit Caretaker' : 'Add Caretaker'}
+              {editingId ? 'Edit Caregiver' : 'Add Caregiver'}
             </Text>
             <AnimatedPressable
               onPress={() => setModalVisible(false)}
-              transitionRole="popup"
               style={styles.modalCloseBtn}
               hitSlop={{top: 8, bottom: 8, left: 8, right: 8}}
               accessibilityRole="button"
-              accessibilityLabel="Close caretaker modal">
+              accessibilityLabel="Close caregiver modal">
               <X size={18} color={COLORS.black} />
             </AnimatedPressable>
           </View>
 
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={styles.modalScrollContent}>
             <NameFieldsGroup
               firstName={firstName}
               middleName={middleName}
@@ -405,7 +397,7 @@ export function CaretakersScreen({navigation}: Props) {
                 setErrors(prev => ({...prev, phone: undefined}));
               }}
               error={errors.phone}
-              placeholder="Caretaker phone number"
+              placeholder="Caregiver phone number"
               keyboardType="phone-pad"
               testID="modal-caretaker-phone"
             />
@@ -417,7 +409,7 @@ export function CaretakersScreen({navigation}: Props) {
                 setErrors(prev => ({...prev, email: undefined}));
               }}
               error={errors.email}
-              placeholder="Caretaker email"
+              placeholder="Caregiver email"
               keyboardType="email-address"
               autoCapitalize="none"
               testID="modal-caretaker-email"
@@ -428,12 +420,13 @@ export function CaretakersScreen({navigation}: Props) {
             ) : null}
 
             <PrimaryButton
-              title={editingId ? 'Save Caretaker' : 'Add Caretaker'}
+              title={editingId ? 'Save Caregiver' : 'Add Caregiver'}
               variant="primary"
               loading={saving}
               onPress={handleSaveCaretaker}
               testID="modal-caretaker-save"
             />
+          </ScrollView>
         </View>
       </AnimatedPopupModal>
 
@@ -460,8 +453,8 @@ export function CaretakersScreen({navigation}: Props) {
         title="Confirm Removal"
         subtitle={`Enter your account password to delete ${
           pendingDeleteCt
-            ? resolveFirstName(pendingDeleteCt) || 'this caretaker'
-            : 'this caretaker'
+            ? resolveFirstName(pendingDeleteCt) || 'this caregiver'
+            : 'this caregiver'
         } from your database record.`}
         confirmLabel={
           !isFirebaseLive || hasPasswordAuthProvider()
@@ -641,7 +634,11 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(168, 207, 240, 0.45)',
     borderRadius: RADII.xl,
     padding: SPACING.xl,
+    maxHeight: '94%',
     ...SHADOWS.elevated,
+  },
+  modalScrollContent: {
+    paddingBottom: SPACING.xs,
   },
   modalHeader: {
     flexDirection: 'row',

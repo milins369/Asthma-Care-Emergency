@@ -136,3 +136,44 @@ export function formatLocationLabel(loc: LocationData): string {
     .filter(Boolean)
     .join(', ');
 }
+
+export const COORDINATE_MATCH_THRESHOLD_METERS = 500;
+
+export function calculateCoordinateDistanceMeters(
+  first: {latitude: number; longitude: number},
+  second: {latitude: number; longitude: number},
+): number {
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const dLat = toRad(second.latitude - first.latitude);
+  const dLon = toRad(second.longitude - first.longitude);
+  const lat1 = toRad(first.latitude);
+  const lat2 = toRad(second.latitude);
+
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return 6_371_000 * c;
+}
+
+export function areCoordinatesAlmostSame(
+  first: {latitude: number; longitude: number} | null | undefined,
+  second: {latitude: number; longitude: number} | null | undefined,
+  thresholdMeters: number = COORDINATE_MATCH_THRESHOLD_METERS,
+): boolean {
+  if (!first || !second) {
+    return false;
+  }
+  if (
+    !Number.isFinite(first.latitude) ||
+    !Number.isFinite(first.longitude) ||
+    !Number.isFinite(second.latitude) ||
+    !Number.isFinite(second.longitude)
+  ) {
+    return false;
+  }
+  return (
+    calculateCoordinateDistanceMeters(first, second) <=
+    Math.max(0, thresholdMeters)
+  );
+}

@@ -1,8 +1,12 @@
 import {NavigationContainer} from '@react-navigation/native';
-import {createNativeStackNavigator} from '@react-navigation/native-stack';
+import {
+  createNativeStackNavigator,
+  type NativeStackNavigationOptions,
+} from '@react-navigation/native-stack';
 import React from 'react';
 import {AboutUsScreen} from '../screens/AboutUsScreen';
 import {AiVoiceCallScreen} from '../screens/AiVoiceCallScreen';
+import {BreathworkScreen} from '../screens/BreathworkScreen';
 import {CaretakerHomeScreen} from '../screens/CaretakerHomeScreen';
 import {CaretakerLoginScreen} from '../screens/CaretakerLoginScreen';
 import {CaretakerProfileScreen} from '../screens/CaretakerProfileScreen';
@@ -19,10 +23,26 @@ import {PlaceholderTabScreen} from '../screens/PlaceholderTabScreen';
 import {ProfileScreen} from '../screens/ProfileScreen';
 import {ReportScreen} from '../screens/ReportScreen';
 import {SplashRoleScreen} from '../screens/SplashRoleScreen';
-import {COLORS} from '../theme/theme';
+import {COLORS, TRANSITION_MOTION} from '../theme/theme';
 import type {RootStackParamList} from './types';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
+
+const FADE_SCREEN_OPTIONS: NativeStackNavigationOptions = {
+  animation: 'fade',
+  animationDuration: TRANSITION_MOTION.tabFadeDurationMs,
+};
+
+const ROOT_FADE_SCREEN_OPTIONS: NativeStackNavigationOptions = {
+  ...FADE_SCREEN_OPTIONS,
+  gestureEnabled: false,
+};
+
+const ROOT_ENTRY_OPTIONS: NativeStackNavigationOptions = {
+  animation: 'fade',
+  animationDuration: TRANSITION_MOTION.screenInDurationMs,
+  gestureEnabled: false,
+};
 
 export function AppNavigator() {
   return (
@@ -31,10 +51,17 @@ export function AppNavigator() {
         initialRouteName="SplashRole"
         screenOptions={{
           headerShown: false,
-          animation: 'none',
+          animation: 'fade',
+          animationDuration: TRANSITION_MOTION.tabFadeDurationMs,
+          animationTypeForReplace: 'pop',
+          gestureEnabled: false,
           contentStyle: {backgroundColor: COLORS.white},
         }}>
-        <Stack.Screen name="SplashRole" component={SplashRoleScreen} />
+        <Stack.Screen
+          name="SplashRole"
+          component={SplashRoleScreen}
+          options={ROOT_FADE_SCREEN_OPTIONS}
+        />
         <Stack.Screen
           name="PatientAuthHub"
           component={PatientAuthHubScreen}
@@ -48,16 +75,39 @@ export function AppNavigator() {
         <Stack.Screen
           name="CompleteProfile"
           component={CompleteProfileScreen}
+          options={ROOT_ENTRY_OPTIONS}
         />
-        <Stack.Screen name="Home" component={HomeScreen} />
-        <Stack.Screen name="CaretakerHome" component={CaretakerHomeScreen} />
+        <Stack.Screen
+          name="Home"
+          component={HomeScreen}
+          options={ROOT_ENTRY_OPTIONS}
+        />
+        <Stack.Screen
+          name="CaretakerHome"
+          component={CaretakerHomeScreen}
+          options={ROOT_ENTRY_OPTIONS}
+        />
         <Stack.Screen name="Report" component={ReportScreen} />
-        <Stack.Screen name="Medications" component={MedicationsScreen} />
+        <Stack.Screen
+          name="Medications"
+          component={MedicationsScreen}
+          options={FADE_SCREEN_OPTIONS}
+        />
         <Stack.Screen
           name="PlaceholderTab"
           component={PlaceholderTabScreen}
+          options={FADE_SCREEN_OPTIONS}
         />
-        <Stack.Screen name="FaqChat" component={FaqChatScreen} />
+        <Stack.Screen
+          name="Breathwork"
+          component={BreathworkScreen}
+          options={FADE_SCREEN_OPTIONS}
+        />
+        <Stack.Screen
+          name="FaqChat"
+          component={FaqChatScreen}
+          options={FADE_SCREEN_OPTIONS}
+        />
         <Stack.Screen name="Profile" component={ProfileScreen} />
         <Stack.Screen name="Caretakers" component={CaretakersScreen} />
         <Stack.Screen name="AiVoiceCall" component={AiVoiceCallScreen} />

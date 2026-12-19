@@ -5,81 +5,117 @@ import {
   Platform,
   Pressable,
   StyleSheet,
+  type View,
   type GestureResponderEvent,
   type PressableProps,
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
-import {COLORS, TRIGGER_BUTTON_MOTION} from '../theme/theme';
-import {
-  isAnyTransitionRunning,
-  useSystemReduceMotion,
-} from './TransitionCoordinator';
+import {COLORS, TRANSITION_MOTION, useReducedMotion} from '../theme/theme';
+import {recordTapOrigin} from './TransitionOrigin';
 
 const RNAnimatedPressable = Animated.createAnimatedComponent(Pressable);
-const PRESS_EASE_OUT = Easing.out(Easing.ease);
-
-export type PressTransitionRole = 'none' | 'screen' | 'popup';
+const PRESS_IN_CURVE = Easing.out(Easing.quad);
+const PRESS_OUT_CURVE = Easing.bezier(0.22, 1, 0.36, 1);
 
 export interface AnimatedPressableProps extends Omit<PressableProps, 'style'> {
   children: React.ReactNode;
   style?: StyleProp<ViewStyle>;
-  /**
-   * Animation scope:
-   * - `'none'` (default): No press scale animation or transition lock
-   *   (for checkboxes, switches, chips, copy/refresh actions, or non-navigation buttons).
-   * - `'screen'` | `'popup'`: Applies the 1 -> 0.98 (90ms ease-out) / 1 (120ms)
-   *   micro-animation and ignores rapid taps while a page or popup transition runs.
-   */
-  transitionRole?: PressTransitionRole;
-  /** Deprecated hint kept only for caller compatibility when not using transitionRole */
+  /** Target press scale (`1` disables scaling cleanly). Defaults to `0.965`. */
   scaleTo?: number;
+  hoverScaleTo?: number;
   hoverStyle?: StyleProp<ViewStyle>;
   focusRingColor?: string;
   preventDoubleTap?: boolean;
   doubleTapLockMs?: number;
+  /** Capture button window coordinates so triggered popups/pages expand from it. */
+  captureOrigin?: boolean;
 }
 
 /**
- * Pressable button that strictly applies press scale micro-animation (`1 -> 0.98`,
- * 90ms ease-out / 120ms release) and transition tap-locking ONLY when `transitionRole`
- * is `'screen'` or `'popup'`. Unrelated controls remain completely static on press.
+ * Tactile pressable button with unified press, hover, focus, and tap feedback:
+ * - Mobile & desktop press (`1 -> scaleTo`, 90ms in / 160ms cubic-bezier out)
+ * - Refined desktop hover lift (`1 -> hoverScaleTo`, 150ms) and keyboard focus ring
+ * - Optional local double-tap debounce without blocking sibling buttons
+ * - Honors accessibility Reduced Motion cleanly
  */
 export function AnimatedPressable({
   children,
   style,
   hoverStyle,
-  transitionRole = 'none',
-  focusRingColor = COLORS.black,
+  scaleTo = TRANSITION_MOTION.pressScale,
+  hoverScaleTo = TRANSITION_MOTION.hoverScale,
+  focusRingColor = COLORS.primaryAccent,
   preventDoubleTap = false,
   doubleTapLockMs = 280,
+  captureOrigin = true,
   disabled,
   onPress,
   onPressIn,
   onPressOut,
   ...rest
 }: AnimatedPressableProps) {
-  const isTransitionTrigger = transitionRole !== 'none';
-  const {reduceMotion, reduceMotionRef} = useSystemReduceMotion();
+  const reduceMotion = useReducedMotion();
 
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
   const [localLocked, setLocalLocked] = useState(false);
 
   const lockTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const localLockRef = useRef(false);
   const pressAnimRef = useRef<Animated.CompositeAnimation | null>(null);
   const scaleAnim = useRef(new Animated.Value(1)).current;
+  const pressableRef = useRef<View | null>(null);
+
+  const captureButtonRect = (e?: GestureResponderEvent) => {
+    if (!captureOrigin) {
+      return;
+    }
+    const pageX = e?.nativeEvent?.pageX;
+    const pageY = e?.nativeEvent?.pageY;
+    if (
+      typeof pageX === 'number' &&
+      typeof pageY === 'number' &&
+      Number.isFinite(pageX) &&
+      Number.isFinite(pageY) &&
+      (pageX > 0 || pageY > 0)
+    ) {
+      recordTapOrigin({
+        x: pageX - 60,
+        y: pageY - 24,
+        width: 120,
+        height: 48,
+      });
+    }
+
+    const hostNode = pressableRef.current as
+      | (View & {measureInWindow?: View['measureInWindow']})
+      | null;
+    const targetNode =
+      hostNode && typeof hostNode.measureInWindow === 'function'
+        ? hostNode
+        : (e?.currentTarget as unknown as
+            | {measureInWindow?: View['measureInWindow']}
+            | undefined);
+
+    targetNode?.measureInWindow?.((x, y, width, height) => {
+      if (width > 0 && height > 0) {
+        recordTapOrigin({x, y, width, height});
+      }
+    });
+  };
 
   useEffect(() => {
-    if (reduceMotion || !isTransitionTrigger) {
+    if (reduceMotion || scaleTo === 1) {
       pressAnimRef.current?.stop();
       scaleAnim.setValue(1);
     }
-  }, [reduceMotion, isTransitionTrigger, scaleAnim]);
+  }, [reduceMotion, scaleTo, scaleAnim]);
 
   useEffect(() => {
     return () => {
       pressAnimRef.current?.stop();
+      localLockRef.current = false;
       if (lockTimerRef.current) {
         clearTimeout(lockTimerRef.current);
       }
@@ -87,57 +123,78 @@ export function AnimatedPressable({
   }, []);
 
   const isDisabled = Boolean(disabled || localLocked);
+  const shouldScale = !reduceMotion && scaleTo !== 1;
+
+  const animateScale = (toValue: number, duration: number, easing: (t: number) => number) => {
+    pressAnimRef.current?.stop();
+    pressAnimRef.current = Animated.timing(scaleAnim, {
+      toValue,
+      duration,
+      easing,
+      useNativeDriver: true,
+    });
+    pressAnimRef.current.start();
+  };
 
   const handlePressIn = (e: GestureResponderEvent) => {
-    if (
-      isTransitionTrigger &&
-      !isDisabled &&
-      !isAnyTransitionRunning() &&
-      !reduceMotionRef.current
-    ) {
-      pressAnimRef.current?.stop();
-      pressAnimRef.current = Animated.timing(scaleAnim, {
-        toValue: TRIGGER_BUTTON_MOTION.pressScale,
-        duration: TRIGGER_BUTTON_MOTION.pressInDurationMs,
-        easing: PRESS_EASE_OUT,
-        useNativeDriver: true,
-      });
-      pressAnimRef.current.start();
+    captureButtonRect(e);
+    if (shouldScale && !isDisabled && !localLockRef.current) {
+      animateScale(
+        scaleTo,
+        TRANSITION_MOTION.pressInDurationMs,
+        PRESS_IN_CURVE,
+      );
     }
     onPressIn?.(e);
   };
 
   const handlePressOut = (e: GestureResponderEvent) => {
-    if (isTransitionTrigger) {
-      pressAnimRef.current?.stop();
-      if (reduceMotionRef.current) {
-        scaleAnim.setValue(1);
-      } else {
-        pressAnimRef.current = Animated.timing(scaleAnim, {
-          toValue: 1,
-          duration: TRIGGER_BUTTON_MOTION.pressOutDurationMs,
-          easing: PRESS_EASE_OUT,
-          useNativeDriver: true,
-        });
-        pressAnimRef.current.start();
-      }
+    if (shouldScale) {
+      animateScale(
+        hovered && !isDisabled ? hoverScaleTo : 1,
+        TRANSITION_MOTION.pressOutDurationMs,
+        PRESS_OUT_CURVE,
+      );
+    } else {
+      scaleAnim.setValue(1);
     }
     onPressOut?.(e);
   };
 
-  const handlePress = (e: GestureResponderEvent) => {
+  const handleHoverIn = () => {
     if (isDisabled) {
       return;
     }
-    if (isTransitionTrigger && isAnyTransitionRunning()) {
+    setHovered(true);
+    if (shouldScale && !localLockRef.current) {
+      animateScale(
+        hoverScaleTo,
+        TRANSITION_MOTION.hoverDurationMs,
+        PRESS_OUT_CURVE,
+      );
+    }
+  };
+
+  const handleHoverOut = () => {
+    setHovered(false);
+    if (shouldScale) {
+      animateScale(1, TRANSITION_MOTION.hoverDurationMs, PRESS_OUT_CURVE);
+    }
+  };
+
+  const handlePress = (e: GestureResponderEvent) => {
+    if (isDisabled || localLockRef.current) {
       return;
     }
+    captureButtonRect(e);
     if (preventDoubleTap) {
+      localLockRef.current = true;
       setLocalLocked(true);
       if (lockTimerRef.current) {
         clearTimeout(lockTimerRef.current);
       }
       lockTimerRef.current = setTimeout(() => {
+        localLockRef.current = false;
         setLocalLocked(false);
       }, doubleTapLockMs);
     }
@@ -161,39 +218,20 @@ export function AnimatedPressable({
     ],
   ];
 
-  if (!isTransitionTrigger) {
-    return (
-      <Pressable
-        {...rest}
-        disabled={isDisabled}
-        onPress={handlePress}
-        onPressIn={handlePressIn}
-        onPressOut={handlePressOut}
-        onHoverIn={() => !isDisabled && setHovered(true)}
-        onHoverOut={() => setHovered(false)}
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
-        style={sharedStyles}>
-        {children}
-      </Pressable>
-    );
-  }
-
   return (
     <RNAnimatedPressable
       {...rest}
+      ref={pressableRef as never}
+      collapsable={rest.collapsable ?? false}
       disabled={isDisabled}
       onPress={handlePress}
       onPressIn={handlePressIn}
       onPressOut={handlePressOut}
-      onHoverIn={() => !isDisabled && setHovered(true)}
-      onHoverOut={() => setHovered(false)}
+      onHoverIn={handleHoverIn}
+      onHoverOut={handleHoverOut}
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(false)}
-      style={[
-        {transform: [{scale: scaleAnim}]},
-        ...sharedStyles,
-      ]}>
+      style={[{transform: [{scale: scaleAnim}]}, ...sharedStyles]}>
       {children}
     </RNAnimatedPressable>
   );
@@ -201,7 +239,7 @@ export function AnimatedPressable({
 
 const styles = StyleSheet.create({
   defaultHover: {
-    opacity: 0.95,
+    opacity: 0.94,
   },
   focusRing: {
     borderWidth: 2,

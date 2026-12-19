@@ -2,10 +2,9 @@ import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
 
 export type RootStackParamList = {
   SplashRole: {skipAnimation?: boolean} | undefined;
-  PatientAuthHub: {fromTransition?: boolean} | undefined;
+  PatientAuthHub: undefined;
   PatientSignUp:
     | {
-        fromTransition?: boolean;
         googlePrefill?: {
           authUid: string;
           email: string;
@@ -16,8 +15,8 @@ export type RootStackParamList = {
         };
       }
     | undefined;
-  PatientLogin: {fromTransition?: boolean} | undefined;
-  CaretakerLogin: {fromTransition?: boolean} | undefined;
+  PatientLogin: undefined;
+  CaretakerLogin: undefined;
   CompleteProfile: {fromSplash?: boolean} | undefined;
   Home: {fromSplash?: boolean; scrollToTopAt?: number} | undefined;
   CaretakerHome: {fromSplash?: boolean; scrollToTopAt?: number} | undefined;
@@ -28,6 +27,7 @@ export type RootStackParamList = {
     title: string;
     subtitle: string;
   };
+  Breathwork: undefined;
   FaqChat: undefined;
   Profile: undefined;
   Caretakers: undefined;

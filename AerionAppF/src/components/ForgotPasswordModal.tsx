@@ -8,6 +8,7 @@ import {
   Text,
   View,
 } from 'react-native';
+import Animated from 'react-native-reanimated';
 import {
   resetPasswordWithDobVerification,
   verifyForgotPasswordWithDob,
@@ -18,6 +19,8 @@ import {
   SHADOWS,
   SPACING,
   TYPOGRAPHY,
+  smoothFadeIn,
+  stepSlideEntry,
 } from '../theme/theme';
 import {
   formatDisplayDate,
@@ -28,6 +31,7 @@ import {
 import {AerionDatePickerModal} from './AerionDatePickerModal';
 import {AnimatedPressable} from './AnimatedPressable';
 import {FormInput} from './FormInput';
+import {PopBadge, ValidationShakeView} from './MotionPrimitives';
 import {PrimaryButton} from './PrimaryButton';
 import {AnimatedPopupModal} from './TransitionModal';
 
@@ -201,21 +205,22 @@ export function ForgotPasswordModal({
             showsVerticalScrollIndicator={false}>
             <View style={styles.card}>
               <View style={styles.headerRow}>
-                <View
-                  style={[
-                    styles.iconOrb,
-                    step === 'done' && styles.iconOrbSuccess,
-                  ]}>
-                  {step === 'done' ? (
-                    <CheckCircle2 size={24} color="#2E7D32" />
-                  ) : (
-                    <KeyRound size={22} color={COLORS.black} />
-                  )}
-                </View>
+                <PopBadge activeKey={step}>
+                  <View
+                    style={[
+                      styles.iconOrb,
+                      step === 'done' && styles.iconOrbSuccess,
+                    ]}>
+                    {step === 'done' ? (
+                      <CheckCircle2 size={24} color="#2E7D32" />
+                    ) : (
+                      <KeyRound size={22} color={COLORS.black} />
+                    )}
+                  </View>
+                </PopBadge>
                 <AnimatedPressable
                   onPress={onClose}
                   disabled={loading}
-                  transitionRole="popup"
                   style={styles.closeBtn}
                   accessibilityRole="button"
                   accessibilityLabel="Close password reset">
@@ -224,7 +229,7 @@ export function ForgotPasswordModal({
               </View>
 
                 {step === 'verify' ? (
-                  <>
+                  <Animated.View key="verify" entering={smoothFadeIn}>
                     <Text style={styles.title}>Forgot Password?</Text>
 
                     <FormInput
@@ -260,41 +265,51 @@ export function ForgotPasswordModal({
                       <Text style={styles.dobLabel}>
                         Date of Birth (YYYY-MM-DD)
                       </Text>
-                      <AnimatedPressable
-                        onPress={() => {
-                          if (!loading) {
-                            setShowDobPicker(true);
-                          }
-                        }}
-                        transitionRole="popup"
-                        style={[
-                          styles.dobPill,
-                          dobErr && styles.dobPillError,
-                        ]}
-                        testID="forgot-password-dob-btn">
-                        <Text
+                      <ValidationShakeView triggerKey={dobErr ?? null}>
+                        <AnimatedPressable
+                          onPress={() => {
+                            if (!loading) {
+                              setShowDobPicker(true);
+                            }
+                          }}
                           style={[
-                            styles.dobValue,
-                            !dobIso && styles.dobPlaceholder,
-                          ]}>
-                          {dobIso ? formatDisplayDate(dobIso) : 'YYYY-MM-DD'}
-                        </Text>
-                        <Calendar size={18} color={COLORS.textSecondary} />
-                      </AnimatedPressable>
+                            styles.dobPill,
+                            dobErr && styles.dobPillError,
+                          ]}
+                          testID="forgot-password-dob-btn">
+                          <Text
+                            style={[
+                              styles.dobValue,
+                              !dobIso && styles.dobPlaceholder,
+                            ]}>
+                            {dobIso ? formatDisplayDate(dobIso) : 'YYYY-MM-DD'}
+                          </Text>
+                          <Calendar size={18} color={COLORS.textSecondary} />
+                        </AnimatedPressable>
+                      </ValidationShakeView>
                       {dobErr ? (
-                        <Text style={styles.dobErrorText}>{dobErr}</Text>
+                        <Animated.Text
+                          entering={smoothFadeIn}
+                          style={styles.dobErrorText}>
+                          {dobErr}
+                        </Animated.Text>
                       ) : null}
                     </View>
 
                     {generalErr ? (
-                      <Text style={styles.generalError}>{generalErr}</Text>
+                      <ValidationShakeView triggerKey={generalErr}>
+                        <Animated.Text
+                          entering={smoothFadeIn}
+                          style={styles.generalError}>
+                          {generalErr}
+                        </Animated.Text>
+                      </ValidationShakeView>
                     ) : null}
 
                     <View style={styles.actionRow}>
                       <PrimaryButton
                         title="Cancel"
                         variant="secondary"
-                        transitionRole="popup"
                         disabled={loading}
                         onPress={onClose}
                         style={styles.actionBtn}
@@ -307,11 +322,11 @@ export function ForgotPasswordModal({
                         style={styles.actionBtn}
                       />
                     </View>
-                  </>
+                  </Animated.View>
                 ) : null}
 
                 {step === 'password' ? (
-                  <>
+                  <Animated.View key="password" entering={stepSlideEntry(1)}>
                     <Text style={styles.title}>Set New Password</Text>
 
                     <FormInput
@@ -343,7 +358,13 @@ export function ForgotPasswordModal({
                     />
 
                     {generalErr ? (
-                      <Text style={styles.generalError}>{generalErr}</Text>
+                      <ValidationShakeView triggerKey={generalErr}>
+                        <Animated.Text
+                          entering={smoothFadeIn}
+                          style={styles.generalError}>
+                          {generalErr}
+                        </Animated.Text>
+                      </ValidationShakeView>
                     ) : null}
 
                     <View style={styles.actionRow}>
@@ -365,11 +386,11 @@ export function ForgotPasswordModal({
                         style={styles.actionBtn}
                       />
                     </View>
-                  </>
+                  </Animated.View>
                 ) : null}
 
                 {step === 'done' ? (
-                  <>
+                  <Animated.View key="done" entering={stepSlideEntry(1)}>
                     <Text style={styles.title}>Password Updated</Text>
                     <Text style={styles.subtitle}>
                       Your password has been updated securely. You can now use
@@ -378,14 +399,13 @@ export function ForgotPasswordModal({
                     <PrimaryButton
                       title="Done"
                       variant="primary"
-                      transitionRole="popup"
                       onPress={() => {
                         const normalized = email.trim().toLowerCase();
                         onSuccess?.(normalized);
                         onClose();
                       }}
                     />
-                  </>
+                  </Animated.View>
                 ) : null}
               </View>
             </ScrollView>

@@ -18,7 +18,15 @@ import {
   Text,
   View,
 } from 'react-native';
-import Animated from 'react-native-reanimated';
+import Animated, {
+  Easing,
+  cancelAnimation,
+  useAnimatedStyle,
+  useSharedValue,
+  withRepeat,
+  withSequence,
+  withTiming,
+} from 'react-native-reanimated';
 import {
   AmbientSurface,
   DrawerScaleContainer,
@@ -33,16 +41,15 @@ import {
   CaretakerBottomBar,
   type CaretakerTabKey,
 } from '../components/CaretakerBottomBar';
-import {
-  DashboardTopBar,
-  useHeaderMetrics,
-} from '../components/ScreenHeaderBar';
+import {DashboardTopBar, useHeaderMetrics} from '../components/ScreenHeaderBar';
 import {HeroGreeting} from '../components/HeroGreeting';
-import {SideDrawer, type DrawerDestination} from '../components/SideDrawer';
 import {
-  ScreenTransitionStage,
-  useScreenTransition,
-} from '../components/TransitionStage';
+  ScrollRevealView,
+  SpinningIcon,
+  useScrollViewportState,
+} from '../components/MotionPrimitives';
+import {ScreenTransitionEntry} from '../components/ReusableSplashScreen';
+import {SideDrawer, type DrawerDestination} from '../components/SideDrawer';
 import {useApp} from '../context/AppContext';
 import {DEMO_DEFAULT_LOCATION} from '../data/constants';
 import type {RootStackParamList} from '../navigation/types';
@@ -57,8 +64,10 @@ import {
   FONT_FAMILIES,
   RADII,
   SPACING,
+  TRANSITION_MOTION,
   TYPOGRAPHY,
   staggeredEntry,
+  useReducedMotion,
 } from '../theme/theme';
 import type {AqiReading, LocationData} from '../types/models';
 import {resolveFirstName} from '../utils/validation';
@@ -68,12 +77,34 @@ type Props = NativeStackScreenProps<RootStackParamList, 'CaretakerHome'>;
 export function CaretakerHomeScreen({navigation, route}: Props) {
   const {patient, session, signOut, refreshPatient} = useApp();
   const {contentTopPadding} = useHeaderMetrics();
+  const reduceMotion = useReducedMotion();
+  const {scrollBottom, handleScroll, handleContainerLayout} =
+    useScrollViewportState();
+
+  const arrowNudge = useSharedValue(0);
+  useEffect(() => {
+    if (reduceMotion) {
+      cancelAnimation(arrowNudge);
+      arrowNudge.value = 0;
+      return;
+    }
+    arrowNudge.value = withRepeat(
+      withSequence(
+        withTiming(4, {duration: 900, easing: Easing.inOut(Easing.quad)}),
+        withTiming(0, {duration: 900, easing: Easing.inOut(Easing.quad)}),
+      ),
+      -1,
+      false,
+    );
+    return () => cancelAnimation(arrowNudge);
+  }, [arrowNudge, reduceMotion]);
+
+  const arrowStyle = useAnimatedStyle(() => ({
+    transform: [{translateX: arrowNudge.value}],
+  }));
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const scrollViewRef = useRef<ScrollView>(null);
-  const {stageStyle, isTransitioning, triggerExitThen} = useScreenTransition({
-    scrollRef: scrollViewRef,
-  });
 
   const scrollToDashboardTop = useCallback(() => {
     setDrawerOpen(false);
@@ -87,7 +118,7 @@ export function CaretakerHomeScreen({navigation, route}: Props) {
     }
   }, [scrollToTopAt]);
   const caretakerFirstName =
-    resolveFirstName(session?.caretaker) || 'Caretaker';
+    resolveFirstName(session?.caretaker) || 'Caregiver';
   const patientFirstName = resolveFirstName(patient) || 'Patient';
 
   const patientLocation: LocationData =
@@ -107,7 +138,9 @@ export function CaretakerHomeScreen({navigation, route}: Props) {
       const existing = patientAqiRef.current;
       const sameArea = areLocationsSameArea(loc, existing?.location);
       const sameStation =
-        !loc.stationId || !existing?.stationId || loc.stationId === existing.stationId;
+        !loc.stationId ||
+        !existing?.stationId ||
+        loc.stationId === existing.stationId;
 
       if (
         !forceRefresh &&
@@ -122,7 +155,9 @@ export function CaretakerHomeScreen({navigation, route}: Props) {
       setLoadingAqi(true);
       setPatientAqiError(null);
       try {
-        const reading = await fetchAqiForLocation(loc);
+        const reading = await fetchAqiForLocation(loc, {
+          allowParentCityFallback: true,
+        });
         setPatientAqi(reading);
       } catch (err) {
         setPatientAqi(null);
@@ -217,25 +252,19 @@ export function CaretakerHomeScreen({navigation, route}: Props) {
 
   const handleBottomTab = (tab: CaretakerTabKey) => {
     if (tab === 'Medications') {
-      triggerExitThen(() => {
-        navigation.navigate('Medications');
-      });
+      navigation.navigate('Medications');
     }
   };
 
   const handleDrawerNavigate = (dest: DrawerDestination) => {
-    triggerExitThen(() => {
-      navigation.navigate(dest);
-    });
+    navigation.navigate(dest);
   };
 
-  const handleSignOut = () => {
-    triggerExitThen(async () => {
-      await signOut();
-      navigation.reset({
-        index: 0,
-        routes: [{name: 'SplashRole', params: {skipAnimation: true}}],
-      });
+  const handleSignOut = async () => {
+    await signOut();
+    navigation.reset({
+      index: 0,
+      routes: [{name: 'SplashRole', params: {skipAnimation: true}}],
     });
   };
 
@@ -251,193 +280,207 @@ export function CaretakerHomeScreen({navigation, route}: Props) {
         barStyle="dark-content"
       />
       <DrawerScaleContainer isDrawerOpen={drawerOpen}>
-        <ScreenTransitionStage
-          stageStyle={stageStyle}
-          isTransitioning={isTransitioning}>
+        <ScreenTransitionEntry
+          duration={TRANSITION_MOTION.screenInDurationMs}
+          translateYStart={8}
+          scaleStart={0.99}>
           <View style={styles.safeArea}>
-          <ScrollView
-            ref={scrollViewRef}
-            style={styles.scroll}
-            contentContainerStyle={[
-              styles.scrollContent,
-              {paddingTop: contentTopPadding},
-            ]}
-            showsVerticalScrollIndicator={false}
-            refreshControl={
-              <RefreshControl
-                refreshing={refreshing}
-                onRefresh={handleRefresh}
-                progressViewOffset={contentTopPadding}
-                tintColor={COLORS.black}
-              />
-            }>
-            <Animated.View
-              entering={staggeredEntry(0)}
-              style={styles.greetingSection}>
-              <HeroGreeting
-                firstName={caretakerFirstName}
-                testID="caretaker-home-greeting"
-              />
-              <View style={styles.monitoringPill}>
-                <Text style={styles.monitoringPillText}>
-                  Caretaker for {patientFirstName} • Code{' '}
-                  {session?.caretaker?.linkCode ?? session?.linkCode ?? '------'}
-                </Text>
-              </View>
-            </Animated.View>
+            <ScrollView
+              ref={scrollViewRef}
+              style={styles.scroll}
+              contentContainerStyle={[
+                styles.scrollContent,
+                {paddingTop: contentTopPadding},
+              ]}
+              showsVerticalScrollIndicator={false}
+              scrollEventThrottle={16}
+              onScroll={handleScroll}
+              onLayout={handleContainerLayout}
+              refreshControl={
+                <RefreshControl
+                  refreshing={refreshing}
+                  onRefresh={handleRefresh}
+                  progressViewOffset={contentTopPadding}
+                  tintColor={COLORS.black}
+                />
+              }>
+              <Animated.View
+                entering={staggeredEntry(0)}
+                style={styles.greetingSection}>
+                <HeroGreeting
+                  firstName={caretakerFirstName}
+                  testID="caretaker-home-greeting"
+                />
+                <View style={styles.monitoringPill}>
+                  <Text style={styles.monitoringPillText}>
+                    Caregiver for {patientFirstName} • Code{' '}
+                    {session?.caretaker?.linkCode ??
+                      session?.linkCode ??
+                      '------'}
+                  </Text>
+                </View>
+              </Animated.View>
 
-            {/* Patient Dashboard Report Link */}
-            <Animated.View
-              entering={staggeredEntry(1)}
-              style={styles.sectionBlock}>
-              <ThickEmberText
-                text="Patient Dashboard"
-                size={23}
-                lineHeight={28}
-                strokeWeight={0.5}
-                containerStyle={styles.topicWrap}
-                testID="caretaker-dashboard-topic"
-              />
-              <AnimatedPressable
-                onPress={() =>
-                  triggerExitThen(() => navigation.navigate('Report'))
-                }
-                transitionRole="screen"
-                style={styles.reportPillRow}
-                testID="caretaker-view-report-link">
-                <Text style={styles.reportLinkText}>View patient's report</Text>
-                <ArrowRight size={18} color={COLORS.black} strokeWidth={2} />
-              </AnimatedPressable>
-            </Animated.View>
-
-            {/* Patient Ambient Location AQI (Read-Only) */}
-            <Animated.View
-              entering={staggeredEntry(2)}
-              style={styles.sectionBlock}>
-              <View style={styles.sectionHeaderRow}>
+              {/* Patient Dashboard Report Link */}
+              <Animated.View
+                entering={staggeredEntry(1)}
+                style={styles.sectionBlock}>
                 <ThickEmberText
-                  text="Patient AQI Alert"
+                  text="Patient Dashboard"
                   size={23}
                   lineHeight={28}
                   strokeWeight={0.5}
-                  testID="caretaker-aqi-topic"
+                  containerStyle={styles.topicWrap}
+                  testID="caretaker-dashboard-topic"
                 />
-              </View>
-
-              <View style={styles.cityControlRow}>
-                <View style={styles.locationRow}>
-                  <MapPin size={16} color={COLORS.textSecondary} />
-                  <Text style={styles.currentLocationText}>
-                    Patient's Location:{' '}
-                    <Text style={styles.cityBold} testID="caretaker-patient-city">
-                      {displayedPatientLocation.city}
-                    </Text>
-                    {[
-                      displayedPatientLocation.state,
-                      displayedPatientLocation.country,
-                    ]
-                      .filter(Boolean)
-                      .map(part => `, ${part}`)
-                      .join('')}
-                  </Text>
-                </View>
-
                 <AnimatedPressable
-                  onPress={handleRefresh}
-                  disabled={loadingAqi || refreshing}
-                  style={styles.refreshChip}
-                  hitSlop={{top: 8, bottom: 8, left: 8, right: 8}}
-                  testID="caretaker-refresh-aqi-btn">
-                  <RefreshCw size={13} color={COLORS.black} />
-                  <Text style={styles.refreshChipText}>
-                    {loadingAqi || refreshing ? 'Refreshing...' : 'Refresh'}
+                  onPress={() => navigation.navigate('Report')}
+                  style={styles.reportPillRow}
+                  testID="caretaker-view-report-link">
+                  <Text style={styles.reportLinkText}>
+                    View patient's report
                   </Text>
+                  <Animated.View style={arrowStyle}>
+                    <ArrowRight
+                      size={18}
+                      color={COLORS.black}
+                      strokeWidth={2}
+                    />
+                  </Animated.View>
                 </AnimatedPressable>
-              </View>
+              </Animated.View>
 
-              <AqiAdvisoryCard
-                reading={patientAqi}
-                loading={loadingAqi}
-                errorMessage={patientAqiError}
-                onRetry={handleRefresh}
-              />
-            </Animated.View>
-
-            {/* Borderless Tonal Care Overview */}
-            <Animated.View
-              entering={staggeredEntry(3)}
-              style={styles.sectionBlock}>
-              <ThickEmberText
-                text="Care Overview"
-                size={23}
-                lineHeight={28}
-                strokeWeight={0.5}
-                containerStyle={styles.topicWrap}
-              />
-              <AmbientSurface
-                backgroundColor={COLORS.tonalNeutral}
-                borderRadius={RADII.squircle}
-                style={styles.overviewSurface}>
-                <View style={styles.overviewRow}>
-                  <View style={styles.overviewPill}>
-                    <Droplet size={15} color={COLORS.black} />
-                    <Text style={styles.overviewLabel}>
-                      Blood Group: {patient?.bloodGroup || 'Not set'}
-                    </Text>
-                  </View>
-                  <View style={styles.overviewPill}>
-                    <Bell size={15} color={COLORS.black} />
-                    <Text style={styles.overviewLabel}>
-                      Active Alarms: {activeMedsCount}
-                    </Text>
-                  </View>
+              {/* Patient Ambient Location AQI (Read-Only) */}
+              <Animated.View
+                entering={staggeredEntry(2)}
+                style={styles.sectionBlock}>
+                <View style={styles.sectionHeaderRow}>
+                  <ThickEmberText
+                    text="Patient AQI Alert"
+                    size={23}
+                    lineHeight={28}
+                    strokeWeight={0.5}
+                    testID="caretaker-aqi-topic"
+                  />
                 </View>
 
-                <View style={styles.actionRow}>
+                <View style={styles.cityControlRow}>
+                  <View style={styles.locationRow}>
+                    <MapPin size={16} color={COLORS.textSecondary} />
+                    <Text style={styles.currentLocationText}>
+                      Patient's Location:{' '}
+                      <Text
+                        style={styles.cityBold}
+                        testID="caretaker-patient-city">
+                        {displayedPatientLocation.city}
+                      </Text>
+                      {[
+                        displayedPatientLocation.state,
+                        displayedPatientLocation.country,
+                      ]
+                        .filter(Boolean)
+                        .map(part => `, ${part}`)
+                        .join('')}
+                    </Text>
+                  </View>
+
                   <AnimatedPressable
-                    onPress={() =>
-                      triggerExitThen(() => navigation.navigate('Medications'))
-                    }
-                    transitionRole="screen"
-                    style={styles.primaryActionPill}
-                    testID="caretaker-open-meds-btn">
-                    <Bell size={17} color={COLORS.black} />
-                    <Text style={styles.actionText}>
-                      Manage Inhaler & Alarms
+                    onPress={handleRefresh}
+                    disabled={loadingAqi || refreshing}
+                    style={styles.refreshChip}
+                    hitSlop={{top: 8, bottom: 8, left: 8, right: 8}}
+                    testID="caretaker-refresh-aqi-btn">
+                    <SpinningIcon spinning={loadingAqi || refreshing}>
+                      <RefreshCw size={13} color={COLORS.black} />
+                    </SpinningIcon>
+                    <Text style={styles.refreshChipText}>
+                      {loadingAqi || refreshing ? 'Refreshing...' : 'Refresh'}
                     </Text>
                   </AnimatedPressable>
+                </View>
 
-                  {patient?.phone ? (
+                <AqiAdvisoryCard
+                  reading={patientAqi}
+                  loading={loadingAqi}
+                  errorMessage={patientAqiError}
+                  onRetry={handleRefresh}
+                />
+              </Animated.View>
+
+              {/* Borderless Tonal Care Overview */}
+              <Animated.View
+                entering={staggeredEntry(3)}
+                style={styles.sectionBlock}>
+                <ThickEmberText
+                  text="Care Overview"
+                  size={23}
+                  lineHeight={28}
+                  strokeWeight={0.5}
+                  containerStyle={styles.topicWrap}
+                />
+                <AmbientSurface
+                  backgroundColor={COLORS.tonalNeutral}
+                  borderRadius={RADII.squircle}
+                  style={styles.overviewSurface}>
+                  <View style={styles.overviewRow}>
+                    <View style={styles.overviewPill}>
+                      <Droplet size={15} color={COLORS.black} />
+                      <Text style={styles.overviewLabel}>
+                        Blood Group: {patient?.bloodGroup || 'Not set'}
+                      </Text>
+                    </View>
+                    <View style={styles.overviewPill}>
+                      <Bell size={15} color={COLORS.black} />
+                      <Text style={styles.overviewLabel}>
+                        Active Alarms: {activeMedsCount}
+                      </Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.actionRow}>
                     <AnimatedPressable
-                      onPress={handleCallPatient}
-                      style={styles.callPatientPill}
-                      testID="caretaker-call-patient-btn">
-                      <Phone size={17} color={COLORS.white} />
-                      <Text style={styles.callPatientText}>
-                        Call {patientFirstName}
+                      onPress={() => navigation.navigate('Medications')}
+                      style={styles.primaryActionPill}
+                      testID="caretaker-open-meds-btn">
+                      <Bell size={17} color={COLORS.black} />
+                      <Text style={styles.actionText}>
+                        Manage Inhaler & Alarms
                       </Text>
                     </AnimatedPressable>
-                  ) : null}
-                </View>
-              </AmbientSurface>
-            </Animated.View>
 
-            <AqiAttributionFooter
-              attributions={patientAqi?.attributions ?? []}
+                    {patient?.phone ? (
+                      <AnimatedPressable
+                        onPress={handleCallPatient}
+                        style={styles.callPatientPill}
+                        testID="caretaker-call-patient-btn">
+                        <Phone size={17} color={COLORS.white} />
+                        <Text style={styles.callPatientText}>
+                          Call {patientFirstName}
+                        </Text>
+                      </AnimatedPressable>
+                    ) : null}
+                  </View>
+                </AmbientSurface>
+              </Animated.View>
+
+              <ScrollRevealView scrollBottom={scrollBottom} delayMs={60}>
+                <AqiAttributionFooter
+                  attributions={patientAqi?.attributions ?? []}
+                />
+              </ScrollRevealView>
+            </ScrollView>
+
+            <CaretakerBottomBar
+              activeTab="Dashboard"
+              onSelectTab={handleBottomTab}
             />
-          </ScrollView>
 
-          <CaretakerBottomBar
-            activeTab="Dashboard"
-            onSelectTab={handleBottomTab}
-          />
-
-          <DashboardTopBar
-            onMenuPress={() => setDrawerOpen(true)}
-            onBrandPress={scrollToDashboardTop}
-          />
+            <DashboardTopBar
+              onMenuPress={() => setDrawerOpen(true)}
+              onBrandPress={scrollToDashboardTop}
+            />
           </View>
-        </ScreenTransitionStage>
+        </ScreenTransitionEntry>
       </DrawerScaleContainer>
 
       <SideDrawer

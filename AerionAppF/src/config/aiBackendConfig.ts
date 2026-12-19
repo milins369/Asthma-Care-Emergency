@@ -10,7 +10,12 @@ const STORAGE_AI_BACKEND_URL_KEY = '@aerion/ai_backend_url_v1';
  * or the Voice Call settings button.
  */
 export const DEFAULT_AI_BACKEND_URL =
-  'https://nuclear-jason-farming-norman.trycloudflare.com';
+  'https://fool-evident-suppose-miniature.trycloudflare.com';
+
+const STALE_DEFAULT_URLS = new Set([
+  'http://10.0.2.2:8020',
+  'https://nuclear-jason-farming-norman.trycloudflare.com',
+]);
 
 function normalizeBaseUrl(raw: string): string {
   return raw.trim().replace(/\/+$/, '');
@@ -21,8 +26,8 @@ export async function getAiBackendBaseUrl(): Promise<string> {
     const saved = await AsyncStorage.getItem(STORAGE_AI_BACKEND_URL_KEY);
     if (saved && saved.trim()) {
       const normalized = normalizeBaseUrl(saved);
-      // Upgrade phones that may have saved the old emulator-only default
-      if (normalized !== 'http://10.0.2.2:8020') {
+      // Automatically upgrade phones that may have saved an earlier default URL
+      if (!STALE_DEFAULT_URLS.has(normalized)) {
         return normalized;
       }
     }

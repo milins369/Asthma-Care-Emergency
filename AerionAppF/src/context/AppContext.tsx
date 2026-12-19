@@ -19,12 +19,13 @@ import {
   type NativePendingAlarmAction,
 } from '../services/alarmService';
 import {
+  AQI_REFRESH_INTERVAL_MS,
   isAqiServiceError,
   evaluateReadingFreshness,
   fetchAqiForCoordinates,
   fetchAqiForLocation,
+  formatAreaLabelFromStation,
   isAqiReadingFresh,
-  isWithinAqiRefreshWindow,
 } from '../services/aqiService';
 import {
   completePatientOnboarding,
@@ -59,7 +60,9 @@ import type {
   PatientProfile,
 } from '../types/models';
 import {
+  areCoordinatesAlmostSame,
   areLocationsSameArea,
+  COORDINATE_MATCH_THRESHOLD_METERS,
   normalizeLocationIdentifiers,
 } from '../utils/locationMatch';
 
@@ -85,9 +88,10 @@ interface AppContextValue {
   verifyLocationBeforeAuth: () => Promise<boolean>;
   syncLocationAndAqi: (options?: {
     forceAqiRefresh?: boolean;
+    silent?: boolean;
   }) => Promise<void>;
   selectManualLocation: (location: LocationData) => Promise<void>;
-  switchToDetectedLocation: () => Promise<void>;
+  switchToDetectedLocation: (forceAqiRefresh?: boolean) => Promise<void>;
   setSessionAndPatient: (
     nextSession: AuthSession,
     nextPatient: PatientProfile,
@@ -96,9 +100,7 @@ interface AppContextValue {
   submitOnboarding: (payload: OnboardingPayload) => Promise<PatientProfile>;
   updateProfile: (updates: Partial<PatientProfile>) => Promise<PatientProfile>;
   updateCaretakers: (caretakers: Caretaker[]) => Promise<PatientProfile>;
-  updateMedications: (
-    medications: MedicationItem[],
-  ) => Promise<PatientProfile>;
+  updateMedications: (medications: MedicationItem[]) => Promise<PatientProfile>;
   updateCaretakerName: (
     nameInput:
       | string
@@ -126,8 +128,9 @@ export function AppProvider({
   const [locationPermission, setLocationPermission] =
     useState<LocationPermissionStatus>('checking');
   const [locationMode, setLocationMode] = useState<ActiveLocationMode>('gps');
-  const [detectedLocation, setDetectedLocation] =
-    useState<LocationData | null>(null);
+  const [detectedLocation, setDetectedLocation] = useState<LocationData | null>(
+    null,
+  );
   const [manualLocation, setManualLocation] = useState<LocationData | null>(
     null,
   );
@@ -139,6 +142,9 @@ export function AppProvider({
 
   const currentAqiRef = useRef<AqiReading | null>(null);
   currentAqiRef.current = currentAqi;
+
+  const detectedLocationRef = useRef<LocationData | null>(null);
+  detectedLocationRef.current = detectedLocation;
 
   const sessionRef = useRef<AuthSession | null>(null);
   sessionRef.current = session;
@@ -153,6 +159,9 @@ export function AppProvider({
   manualLocationRef.current = manualLocation;
 
   const lastCoordsRef = useRef<GeoCoordinates | null>(null);
+  const lastFetchedAqiCoordsRef = useRef<GeoCoordinates | null>(null);
+  const lastFetchedAqiAtMsRef = useRef<number | null>(null);
+  const lastNoStationAtMsRef = useRef<number | null>(null);
   const lastForegroundSyncAtRef = useRef<number>(0);
   const appStateRef = useRef<AppStateStatus>(AppState.currentState);
   const syncInFlightRef = useRef<Promise<void> | null>(null);
@@ -263,6 +272,15 @@ export function AppProvider({
       if (loc.placeId?.trim()) {
         clean.placeId = loc.placeId.trim();
       }
+      if (loc.parentCity?.trim()) {
+        clean.parentCity = loc.parentCity.trim();
+      }
+      if (loc.aqiMatchScope) {
+        clean.aqiMatchScope = loc.aqiMatchScope;
+      }
+      if (loc.aqiMatchNotice?.trim()) {
+        clean.aqiMatchNotice = loc.aqiMatchNotice.trim();
+      }
       const sid = (stationId ?? loc.stationId)?.trim();
       if (sid) {
         clean.stationId = sid;
@@ -287,7 +305,8 @@ export function AppProvider({
       const prevArea = activePatient.currentLocation;
       const areaChanged = !areLocationsSameArea(nextArea, prevArea);
       const stationChanged =
-        Boolean(nextArea.stationId) && nextArea.stationId !== prevArea?.stationId;
+        Boolean(nextArea.stationId) &&
+        nextArea.stationId !== prevArea?.stationId;
 
       if (!areaChanged && !stationChanged) {
         return;
@@ -403,33 +422,35 @@ export function AppProvider({
     [],
   );
 
-  const handleFailedRefreshForSameArea = useCallback(
-    (err: unknown) => {
-      const msg =
-        err instanceof Error
-          ? err.message
-          : 'Unable to refresh live AQI right now.';
-      const existing = currentAqiRef.current;
-      if (existing) {
-        // Mark existing data stale rather than keeping a "live" badge on outdated readings
-        setCurrentAqi({
-          ...existing,
-          source: 'fallback',
-          freshness: 'stale',
-        });
-      }
-      setAqiError(msg);
-    },
-    [],
-  );
+  const handleFailedRefreshForSameArea = useCallback((err: unknown) => {
+    const msg =
+      err instanceof Error
+        ? err.message
+        : 'Unable to refresh live AQI right now.';
+    const existing = currentAqiRef.current;
+    if (existing) {
+      // Mark existing data stale rather than keeping a "live" badge on outdated readings
+      setCurrentAqi({
+        ...existing,
+        source: 'fallback',
+        freshness: 'stale',
+      });
+    }
+    setAqiError(msg);
+  }, []);
 
   /**
-   * Resolves current foreground location, compares Country + State/Region + City against
-   * the currently displayed AQI's location using stable identifiers, keeps selection unchanged
-   * if same area, or fetches the new area's AQI and updates AQI + station + source + time together.
+   * Tracks live device coordinates every 1 minute (and on Refresh/resume):
+   * - Coordinates drive AQI + pollutant data directly without exposing raw coords on UI.
+   * - Reverse geocoding fills ONLY the Country, State, City display variables from live coords.
+   * - If coordinates are almost unchanged (<= 500m) within 1 hour, keeps existing data
+   *   with zero AQI/geocode fetches (including on Refresh). After 1 hour or when moved,
+   *   fetches fresh AQI + pollutants and refreshes Country, State, City from coordinates.
    */
   const syncLocationAndAqi = useCallback(
-    async (options: {forceAqiRefresh?: boolean} = {}): Promise<void> => {
+    async (
+      options: {forceAqiRefresh?: boolean; silent?: boolean} = {},
+    ): Promise<void> => {
       if (syncInFlightRef.current) {
         return syncInFlightRef.current;
       }
@@ -439,12 +460,16 @@ export function AppProvider({
           return;
         }
         const forceRefresh = Boolean(options.forceAqiRefresh);
+        const silent = Boolean(options.silent);
         lastForegroundSyncAtRef.current = Date.now();
 
         if (locationModeRef.current === 'manual' && manualLocationRef.current) {
           const targetLoc = manualLocationRef.current;
           const evaluated = evaluateReadingFreshness(currentAqiRef.current);
-          const sameManual = areLocationsSameArea(targetLoc, evaluated?.location);
+          const sameManual = areLocationsSameArea(
+            targetLoc,
+            evaluated?.location,
+          );
 
           if (
             sameManual &&
@@ -476,15 +501,20 @@ export function AppProvider({
           return;
         }
 
-        // GPS foreground detection mode
-        setLoadingLocation(true);
-        let coords: GeoCoordinates;
-        let resolvedLocation: LocationData;
+        // GPS coordinate-first foreground tracking
+        const hasExistingSnapshot = Boolean(
+          currentAqiRef.current && detectedLocationRef.current,
+        );
+        if (!silent || !hasExistingSnapshot) {
+          setLoadingLocation(true);
+        }
 
+        let coords: GeoCoordinates;
         try {
-          coords = await getDeviceCoordinates();
+          coords = await getDeviceCoordinates({
+            maximumAgeMs: silent ? 25_000 : 5_000,
+          });
           lastCoordsRef.current = coords;
-          resolvedLocation = await reverseGeocodeCoordinates(coords);
           setLocationError(null);
         } catch (err) {
           if (isLocationServiceError(err)) {
@@ -497,10 +527,11 @@ export function AppProvider({
               setLocationPermission('blocked');
             }
           } else {
-            setLocationError('Unable to detect your current city right now.');
+            setLocationError(
+              'Unable to detect your current location right now.',
+            );
           }
 
-          // Mark previously displayed reading stale if GPS/geocoding failed
           const staleCopy = currentAqiRef.current
             ? {
                 ...currentAqiRef.current,
@@ -514,65 +545,135 @@ export function AppProvider({
         }
         setLoadingLocation(false);
 
-        const currentDisplayed = evaluateReadingFreshness(currentAqiRef.current);
-        const displayedLoc = currentDisplayed?.location ?? null;
-        const isSameArea = areLocationsSameArea(resolvedLocation, displayedLoc);
+        const prevCoords = lastFetchedAqiCoordsRef.current;
+        const currentDisplayed = evaluateReadingFreshness(
+          currentAqiRef.current,
+        );
+        const existingLoc =
+          detectedLocationRef.current ?? currentDisplayed?.location ?? null;
+        const sameCoordinates =
+          prevCoords !== null &&
+          areCoordinatesAlmostSame(
+            coords,
+            prevCoords,
+            COORDINATE_MATCH_THRESHOLD_METERS,
+          );
+        const fetchedAtMs =
+          lastFetchedAqiAtMsRef.current ?? lastNoStationAtMsRef.current ?? NaN;
+        const withinOneHour =
+          Number.isFinite(fetchedAtMs) &&
+          Date.now() - fetchedAtMs < AQI_REFRESH_INTERVAL_MS;
+        const hasKnownNoStation =
+          lastNoStationAtMsRef.current !== null && currentDisplayed === null;
 
-        if (isSameArea && currentDisplayed && displayedLoc) {
-          // Resolved country/state/city matches displayed AQI location -> keep selection
-          setDetectedLocation(displayedLoc);
-
-          // Same location: keep showing existing AQI without a new API call until 4h interval passes
-          if (!forceRefresh && isWithinAqiRefreshWindow(currentDisplayed)) {
+        if (
+          !forceRefresh &&
+          sameCoordinates &&
+          withinOneHour &&
+          existingLoc &&
+          (currentDisplayed || hasKnownNoStation)
+        ) {
+          // Coordinates are almost identical and within 1 hour: keep old data cleanly (no API calls)
+          if (currentDisplayed) {
             if (currentDisplayed !== currentAqiRef.current) {
               setCurrentAqi(currentDisplayed);
             }
-            syncPatientLiveArea(displayedLoc, currentDisplayed.stationId);
+            syncPatientLiveArea(existingLoc, currentDisplayed.stationId);
             setAqiError(null);
-            return;
-          }
-
-          setLoadingAqi(true);
-          try {
-            const refreshed = await fetchAqiForCoordinates(coords, displayedLoc);
-            syncPatientLiveArea(
-              refreshed.location ?? displayedLoc,
-              refreshed.stationId,
-            );
-            applyReadingSafely(refreshed, null);
-          } catch (err) {
-            if (isAqiServiceError(err) && err.code === 'proxy-unconfigured') {
-              applyReadingSafely(null, err.message);
-            } else {
-              handleFailedRefreshForSameArea(err);
-            }
-          } finally {
-            setLoadingAqi(false);
           }
           return;
         }
 
-        // Resolved area differs (or first AQI load) -> fetch new area AQI FIRST,
-        // then update location, AQI, station name, source, and timestamp atomically together
+        // Coordinates changed OR >= 1 hour elapsed OR initial load -> resolve Country/State/City
+        // hierarchy from coordinates first, then fetch AQI strictly for that area -> parent city.
         setLoadingAqi(true);
         try {
-          const nextReading = await fetchAqiForCoordinates(
-            coords,
-            resolvedLocation,
-          );
-          const locWithStation = nextReading.location ?? resolvedLocation;
-          setDetectedLocation(locWithStation);
-          applyReadingSafely(nextReading, null);
-          syncPatientLiveArea(locWithStation, nextReading.stationId);
-        } catch (err) {
-          setDetectedLocation(resolvedLocation);
-          syncPatientLiveArea(resolvedLocation);
-          applyReadingSafely(
-            null,
-            err instanceof Error
-              ? err.message
-              : 'No nearby AQI data available for this area.',
-          );
+          let resolvedGeoLoc: LocationData | null = null;
+          try {
+            resolvedGeoLoc = await reverseGeocodeCoordinates(coords);
+          } catch {
+            resolvedGeoLoc = null;
+          }
+
+          const targetLocForAqi: LocationData = resolvedGeoLoc ??
+            existingLoc ?? {
+              country: '',
+              state: '',
+              city: '',
+            };
+
+          try {
+            const rawReading = await fetchAqiForCoordinates(
+              coords,
+              targetLocForAqi,
+              {
+                resolveNearestAreaLabel: false,
+              },
+            );
+            const fallbackAreaCity = formatAreaLabelFromStation(
+              rawReading.stationName,
+              existingLoc?.country,
+              existingLoc?.state,
+            );
+            const displayLocBase: LocationData = resolvedGeoLoc ??
+              existingLoc ?? {
+                country: '',
+                state: '',
+                city: fallbackAreaCity || 'Current Area',
+              };
+            const finalLoc: LocationData = {
+              ...displayLocBase,
+              ...(rawReading.stationId
+                ? {stationId: rawReading.stationId}
+                : {}),
+              ...(rawReading.matchScope
+                ? {aqiMatchScope: rawReading.matchScope}
+                : {}),
+              ...(rawReading.sourceNotice
+                ? {aqiMatchNotice: rawReading.sourceNotice}
+                : {}),
+            };
+
+            const finalReading: AqiReading = {
+              ...rawReading,
+              city: finalLoc.city,
+              state: finalLoc.state,
+              country: finalLoc.country,
+              location: finalLoc,
+            };
+
+            lastFetchedAqiCoordsRef.current = coords;
+            lastFetchedAqiAtMsRef.current = Date.now();
+            lastNoStationAtMsRef.current = null;
+            setDetectedLocation(finalLoc);
+            applyReadingSafely(finalReading, null);
+            syncPatientLiveArea(finalLoc, rawReading.stationId);
+          } catch (err) {
+            if (resolvedGeoLoc) {
+              setDetectedLocation(resolvedGeoLoc);
+              syncPatientLiveArea(resolvedGeoLoc);
+            }
+            if (isAqiServiceError(err) && err.code === 'proxy-unconfigured') {
+              applyReadingSafely(null, err.message);
+            } else if (isAqiServiceError(err) && err.code === 'no-station') {
+              lastFetchedAqiCoordsRef.current = coords;
+              lastFetchedAqiAtMsRef.current = null;
+              lastNoStationAtMsRef.current = Date.now();
+              applyReadingSafely(null, err.message);
+            } else if (sameCoordinates && currentDisplayed) {
+              handleFailedRefreshForSameArea(err);
+            } else {
+              lastFetchedAqiCoordsRef.current = null;
+              lastFetchedAqiAtMsRef.current = null;
+              lastNoStationAtMsRef.current = null;
+              applyReadingSafely(
+                null,
+                err instanceof Error
+                  ? err.message
+                  : 'No live AQI data available for this area or its city.',
+              );
+            }
+          }
         } finally {
           setLoadingAqi(false);
         }
@@ -692,7 +793,7 @@ export function AppProvider({
     syncPatientLiveArea,
   ]);
 
-  // Initial check on grant + AppState foreground resume + 15-minute periodic foreground interval
+  // Initial check on grant + AppState foreground resume + 1-minute periodic coordinate check
   useEffect(() => {
     if (locationPermission !== 'granted' || session?.role === 'caretaker') {
       return;
@@ -700,19 +801,22 @@ export function AppProvider({
 
     syncLocationAndAqi();
 
+    const isForegroundAppState = (state: AppStateStatus | null | undefined) =>
+      state !== 'background' && state !== 'inactive';
+
     let intervalId: ReturnType<typeof setInterval> | null = null;
     const startForegroundInterval = () => {
       if (intervalId !== null) {
         clearInterval(intervalId);
       }
       intervalId = setInterval(() => {
-        if (appStateRef.current === 'active') {
-          syncLocationAndAqi();
+        if (isForegroundAppState(appStateRef.current)) {
+          syncLocationAndAqi({silent: true});
         }
       }, locationCheckIntervalMs);
     };
 
-    if (appStateRef.current === 'active') {
+    if (isForegroundAppState(appStateRef.current)) {
       startForegroundInterval();
     }
 
@@ -780,7 +884,7 @@ export function AppProvider({
             }
             const elapsed = Date.now() - lastForegroundSyncAtRef.current;
             if (elapsed >= MIN_FOREGROUND_RESUME_GAP_MS) {
-              syncLocationAndAqi();
+              syncLocationAndAqi({silent: true});
             }
           });
         }
@@ -839,13 +943,16 @@ export function AppProvider({
     [applyReadingSafely],
   );
 
-  const switchToDetectedLocation = useCallback(async (): Promise<void> => {
-    locationModeRef.current = 'gps';
-    manualLocationRef.current = null;
-    setLocationMode('gps');
-    setManualLocation(null);
-    await syncLocationAndAqi();
-  }, [syncLocationAndAqi]);
+  const switchToDetectedLocation = useCallback(
+    async (forceAqiRefresh: boolean = false): Promise<void> => {
+      locationModeRef.current = 'gps';
+      manualLocationRef.current = null;
+      setLocationMode('gps');
+      setManualLocation(null);
+      await syncLocationAndAqi({forceAqiRefresh});
+    },
+    [syncLocationAndAqi],
+  );
 
   const setSessionAndPatient = useCallback(
     (nextSession: AuthSession, nextPatient: PatientProfile) => {
@@ -860,17 +967,18 @@ export function AppProvider({
     [syncDeviceAlarmsForRole],
   );
 
-  const refreshPatient = useCallback(async (): Promise<PatientProfile | null> => {
-    if (!session?.authUid) {
+  const refreshPatient =
+    useCallback(async (): Promise<PatientProfile | null> => {
+      if (!session?.authUid) {
+        return null;
+      }
+      const fresh = await getPatientProfile(session.authUid);
+      if (fresh) {
+        setPatient(fresh);
+        return fresh;
+      }
       return null;
-    }
-    const fresh = await getPatientProfile(session.authUid);
-    if (fresh) {
-      setPatient(fresh);
-      return fresh;
-    }
-    return null;
-  }, [session?.authUid]);
+    }, [session?.authUid]);
 
   const submitOnboarding = useCallback(
     async (payload: OnboardingPayload) => {
@@ -979,7 +1087,7 @@ export function AppProvider({
         session.role !== 'caretaker' ||
         !session.caretaker
       ) {
-        throw new Error('No active caretaker session.');
+        throw new Error('No active caregiver session.');
       }
       const res = await updateCaretakerOwnName(
         session.authUid,
@@ -1003,6 +1111,9 @@ export function AppProvider({
     lastAlarmSyncSignatureRef.current = '__cleared__';
     await logoutSession();
     lastCoordsRef.current = null;
+    lastFetchedAqiCoordsRef.current = null;
+    lastFetchedAqiAtMsRef.current = null;
+    lastNoStationAtMsRef.current = null;
     setSession(null);
     setPatient(null);
     setCurrentAqi(null);

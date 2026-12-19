@@ -2,7 +2,6 @@ import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import {ArrowLeft, Check} from 'lucide-react-native';
 import React, {useRef, useState} from 'react';
 import {
-  Animated as RNAnimated,
   KeyboardAvoidingView,
   Platform,
   SafeAreaView,
@@ -21,26 +20,30 @@ import {BloodGroupSelector} from '../components/BloodGroupSelector';
 import {TriggerPillChip} from '../components/CheckboxRow';
 import {FormInput} from '../components/FormInput';
 import {LocationSelector} from '../components/LocationSelector';
+import {
+  HeroFloatDepth,
+  PopBadge,
+  ValidationShakeView,
+} from '../components/MotionPrimitives';
 import {PrimaryButton} from '../components/PrimaryButton';
-import {
-  ScreenTransitionStage,
-  StepProgressBar,
-  useScreenTransition,
-} from '../components/TransitionStage';
+import {ScreenTransitionEntry} from '../components/ReusableSplashScreen';
+import {StepProgressBar} from '../components/StepProgressBar';
 import {useApp} from '../context/AppContext';
-import {
-  DEMO_DEFAULT_LOCATION,
-  RESPIRATORY_TRIGGERS,
-} from '../data/constants';
+import {DEMO_DEFAULT_LOCATION, RESPIRATORY_TRIGGERS} from '../data/constants';
+import {useAdaptiveKeyboardPadding} from '../hooks/useKeyboardInset';
 import type {RootStackParamList} from '../navigation/types';
 import {
   COLORS,
   FONT_FAMILIES,
   RADII,
   SPACING,
+  TRANSITION_MOTION,
   TYPOGRAPHY,
   fluidLayout,
   smoothFadeIn,
+  smoothFadeOut,
+  stepSlideEntry,
+  zoomPopEntry,
 } from '../theme/theme';
 import type {LocationData} from '../types/models';
 
@@ -56,20 +59,17 @@ interface OnboardingErrors {
 
 export function CompleteProfileScreen({navigation}: Props) {
   const {patient, detectedLocation, submitOnboarding} = useApp();
+  const {contentBottomPadding, onKeyboardContainerLayout} =
+    useAdaptiveKeyboardPadding(SPACING.xxxl);
   const scrollViewRef = useRef<ScrollView>(null);
-  const navTransition = useScreenTransition({scrollRef: scrollViewRef});
-  const {stageStyle, isTransitioning, triggerExitThen} = useScreenTransition({
-    scrollRef: scrollViewRef,
-    subStageOnly: true,
-  });
 
   const [step, setStep] = useState(0);
+  const [stepDirection, setStepDirection] = useState<1 | -1>(1);
+  const hasSwitchedStepRef = useRef(false);
   const [selectedTriggers, setSelectedTriggers] = useState<string[]>(
     patient?.triggers ?? [],
   );
-  const [otherTrigger, setOtherTrigger] = useState(
-    patient?.otherTrigger ?? '',
-  );
+  const [otherTrigger, setOtherTrigger] = useState(patient?.otherTrigger ?? '');
   const [bloodGroup, setBloodGroup] = useState<string>(
     patient?.bloodGroup ?? '',
   );
@@ -93,11 +93,14 @@ export function CompleteProfileScreen({navigation}: Props) {
 
   const hasOtherSelected = selectedTriggers.includes('Other');
 
-  const handleNext = () => {
-    if (isTransitioning) {
-      return;
-    }
+  const goToStep = (nextStep: number, direction: 1 | -1) => {
+    hasSwitchedStepRef.current = true;
+    setStepDirection(direction);
+    setStep(nextStep);
+    scrollViewRef.current?.scrollTo({y: 0, animated: true});
+  };
 
+  const handleNext = () => {
     if (step === 0) {
       const nextErr: OnboardingErrors = {};
       if (selectedTriggers.length === 0) {
@@ -124,32 +127,25 @@ export function CompleteProfileScreen({navigation}: Props) {
     }
 
     setErrors({});
-    triggerExitThen(() => setStep(prev => Math.min(3, prev + 1)), {
-      playEntryAfter: true,
-    });
+    goToStep(Math.min(3, step + 1), 1);
   };
 
   const handleBack = () => {
-    if (isTransitioning || step === 0) {
+    if (step === 0) {
       return;
     }
     setErrors({});
-    triggerExitThen(() => setStep(prev => Math.max(0, prev - 1)), {
-      playEntryAfter: true,
-    });
+    goToStep(Math.max(0, step - 1), -1);
   };
 
   const handleResidencyChoice = (choice: boolean) => {
-    if (isTransitioning) {
-      return;
-    }
     setIsResidencySame(choice);
     setErrors({});
-    triggerExitThen(() => setStep(3), {playEntryAfter: true});
+    goToStep(3, 1);
   };
 
   const handleSave = async () => {
-    if (isTransitioning || saving) {
+    if (saving) {
       return;
     }
     if (!bloodGroup) {
@@ -168,14 +164,18 @@ export function CompleteProfileScreen({navigation}: Props) {
           country: location.country.trim(),
           state: location.state.trim(),
           city: location.city.trim(),
+          ...(location.countryCode?.trim()
+            ? {countryCode: location.countryCode.trim()}
+            : {}),
+          ...(location.stationId?.trim()
+            ? {stationId: location.stationId.trim()}
+            : {}),
         },
         isResidencySameAsCurrent: isResidencySame,
       });
-      navTransition.triggerExitThen(() => {
-        navigation.reset({
-          index: 0,
-          routes: [{name: 'Home', params: {fromSplash: true}}],
-        });
+      navigation.reset({
+        index: 0,
+        routes: [{name: 'Home'}],
       });
     } catch (err) {
       setErrors({
@@ -191,15 +191,20 @@ export function CompleteProfileScreen({navigation}: Props) {
     <SafeAreaView style={styles.safeArea}>
       <StatusBar barStyle="dark-content" backgroundColor={COLORS.white} />
       <AmbientCanvasBackground />
-      <ScreenTransitionStage
-        stageStyle={navTransition.stageStyle}
-        isTransitioning={navTransition.isTransitioning}>
+      <ScreenTransitionEntry
+        duration={TRANSITION_MOTION.screenInDurationMs}
+        translateYStart={8}
+        scaleStart={0.99}>
         <KeyboardAvoidingView
           style={styles.flex}
+          onLayout={onKeyboardContainerLayout}
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <ScrollView
             ref={scrollViewRef}
-            contentContainerStyle={styles.scrollContent}
+            contentContainerStyle={[
+              styles.scrollContent,
+              {paddingBottom: contentBottomPadding},
+            ]}
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}>
             <View style={styles.headerBlock}>
@@ -210,11 +215,13 @@ export function CompleteProfileScreen({navigation}: Props) {
 
               <Text style={styles.pageTitle}>Complete Your Profile</Text>
               <View style={styles.inlineBrandRow}>
-                <AppLogo
-                  size={32}
-                  borderWidth={1.5}
-                  borderColor={COLORS.primaryAccent}
-                />
+                <HeroFloatDepth amplitude={2.5} durationMs={3400}>
+                  <AppLogo
+                    size={32}
+                    borderWidth={1.5}
+                    borderColor={COLORS.primaryAccent}
+                  />
+                </HeroFloatDepth>
                 <BrandWordmark
                   inline
                   size={29}
@@ -224,9 +231,14 @@ export function CompleteProfileScreen({navigation}: Props) {
               </View>
             </View>
 
-            <RNAnimated.View
-              pointerEvents={isTransitioning ? 'none' : 'auto'}
-              style={[styles.stageBody, stageStyle]}>
+            <Animated.View
+              key={step}
+              entering={
+                hasSwitchedStepRef.current
+                  ? stepSlideEntry(stepDirection)
+                  : undefined
+              }
+              style={styles.stageBody}>
               {step === 0 ? (
                 <Animated.View
                   layout={fluidLayout}
@@ -250,18 +262,22 @@ export function CompleteProfileScreen({navigation}: Props) {
                     ))}
                   </View>
 
-                  {errors.triggers ? (
-                    <Animated.Text
-                      entering={smoothFadeIn}
-                      style={styles.inlineErrorText}
-                      testID="onboarding-error">
-                      {errors.triggers}
-                    </Animated.Text>
-                  ) : null}
+                  <ValidationShakeView triggerKey={errors.triggers}>
+                    {errors.triggers ? (
+                      <Animated.Text
+                        entering={smoothFadeIn}
+                        exiting={smoothFadeOut}
+                        style={styles.inlineErrorText}
+                        testID="onboarding-error">
+                        {errors.triggers}
+                      </Animated.Text>
+                    ) : null}
+                  </ValidationShakeView>
 
                   {hasOtherSelected ? (
                     <Animated.View
                       entering={smoothFadeIn}
+                      exiting={smoothFadeOut}
                       layout={fluidLayout}
                       style={styles.otherInputWrap}>
                       <FormInput
@@ -295,18 +311,22 @@ export function CompleteProfileScreen({navigation}: Props) {
                   </Text>
                   <LocationSelector
                     value={location}
+                    includeAqiStations={false}
                     onChange={next => {
                       setLocation(next);
                       setErrors(prev => ({...prev, location: undefined}));
                     }}
                   />
-                  {errors.location ? (
-                    <Animated.Text
-                      entering={smoothFadeIn}
-                      style={styles.inlineErrorText}>
-                      {errors.location}
-                    </Animated.Text>
-                  ) : null}
+                  <ValidationShakeView triggerKey={errors.location}>
+                    {errors.location ? (
+                      <Animated.Text
+                        entering={smoothFadeIn}
+                        exiting={smoothFadeOut}
+                        style={styles.inlineErrorText}>
+                        {errors.location}
+                      </Animated.Text>
+                    ) : null}
+                  </ValidationShakeView>
                 </View>
               ) : null}
 
@@ -322,7 +342,6 @@ export function CompleteProfileScreen({navigation}: Props) {
 
                   <View style={styles.choiceStack}>
                     <AnimatedPressable
-                      disabled={isTransitioning}
                       preventDoubleTap
                       onPress={() => handleResidencyChoice(true)}
                       style={[
@@ -337,19 +356,22 @@ export function CompleteProfileScreen({navigation}: Props) {
                           I permanently live at this selected location
                         </Text>
                       </View>
-                      <View
-                        style={[
-                          styles.choiceCheck,
-                          isResidencySame && styles.choiceCheckActive,
-                        ]}>
-                        {isResidencySame ? (
-                          <Check size={14} color={COLORS.white} />
-                        ) : null}
-                      </View>
+                      <PopBadge activeKey={isResidencySame}>
+                        <View
+                          style={[
+                            styles.choiceCheck,
+                            isResidencySame && styles.choiceCheckActive,
+                          ]}>
+                          {isResidencySame ? (
+                            <Animated.View entering={zoomPopEntry(0)}>
+                              <Check size={14} color={COLORS.white} />
+                            </Animated.View>
+                          ) : null}
+                        </View>
+                      </PopBadge>
                     </AnimatedPressable>
 
                     <AnimatedPressable
-                      disabled={isTransitioning}
                       preventDoubleTap
                       onPress={() => handleResidencyChoice(false)}
                       style={[
@@ -364,15 +386,19 @@ export function CompleteProfileScreen({navigation}: Props) {
                           My permanent home residency is in another city
                         </Text>
                       </View>
-                      <View
-                        style={[
-                          styles.choiceCheck,
-                          !isResidencySame && styles.choiceCheckActive,
-                        ]}>
-                        {!isResidencySame ? (
-                          <Check size={14} color={COLORS.white} />
-                        ) : null}
-                      </View>
+                      <PopBadge activeKey={!isResidencySame}>
+                        <View
+                          style={[
+                            styles.choiceCheck,
+                            !isResidencySame && styles.choiceCheckActive,
+                          ]}>
+                          {!isResidencySame ? (
+                            <Animated.View entering={zoomPopEntry(0)}>
+                              <Check size={14} color={COLORS.white} />
+                            </Animated.View>
+                          ) : null}
+                        </View>
+                      </PopBadge>
                     </AnimatedPressable>
                   </View>
                 </View>
@@ -391,30 +417,35 @@ export function CompleteProfileScreen({navigation}: Props) {
                       setErrors(prev => ({...prev, bloodGroup: undefined}));
                     }}
                   />
-                  {errors.bloodGroup ? (
-                    <Animated.Text
-                      entering={smoothFadeIn}
-                      style={styles.inlineErrorText}>
-                      {errors.bloodGroup}
-                    </Animated.Text>
-                  ) : null}
+                  <ValidationShakeView triggerKey={errors.bloodGroup}>
+                    {errors.bloodGroup ? (
+                      <Animated.Text
+                        entering={smoothFadeIn}
+                        exiting={smoothFadeOut}
+                        style={styles.inlineErrorText}>
+                        {errors.bloodGroup}
+                      </Animated.Text>
+                    ) : null}
+                  </ValidationShakeView>
                 </View>
               ) : null}
 
-              {errors.general ? (
-                <Animated.Text
-                  entering={smoothFadeIn}
-                  style={styles.inlineErrorText}>
-                  {errors.general}
-                </Animated.Text>
-              ) : null}
+              <ValidationShakeView triggerKey={errors.general}>
+                {errors.general ? (
+                  <Animated.Text
+                    entering={smoothFadeIn}
+                    exiting={smoothFadeOut}
+                    style={styles.inlineErrorText}>
+                    {errors.general}
+                  </Animated.Text>
+                ) : null}
+              </ValidationShakeView>
 
               <View style={styles.navActionsRow}>
                 {step > 0 ? (
                   <AnimatedPressable
-                    disabled={isTransitioning || saving}
+                    disabled={saving}
                     preventDoubleTap
-                    transitionRole="screen"
                     onPress={handleBack}
                     style={styles.backPill}
                     testID="onboarding-back-btn">
@@ -427,8 +458,6 @@ export function CompleteProfileScreen({navigation}: Props) {
                   <PrimaryButton
                     title="Next"
                     variant="primary"
-                    transitionRole="screen"
-                    disabled={isTransitioning}
                     onPress={handleNext}
                     style={styles.flexAction}
                     testID="onboarding-next-btn"
@@ -437,19 +466,17 @@ export function CompleteProfileScreen({navigation}: Props) {
                   <PrimaryButton
                     title="Save & Continue"
                     variant="primary"
-                    transitionRole="screen"
                     loading={saving}
-                    disabled={isTransitioning}
                     onPress={handleSave}
                     style={styles.flexAction}
                     testID="onboarding-save-btn"
                   />
                 ) : null}
               </View>
-            </RNAnimated.View>
+            </Animated.View>
           </ScrollView>
         </KeyboardAvoidingView>
-      </ScreenTransitionStage>
+      </ScreenTransitionEntry>
     </SafeAreaView>
   );
 }

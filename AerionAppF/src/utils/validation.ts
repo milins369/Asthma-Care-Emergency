@@ -288,10 +288,10 @@ export function parseTime24ToDate(hhmm: string): Date {
 
 export function validateCaretakersList(caretakers: Caretaker[]): string | null {
   if (caretakers.length < MIN_CARETAKERS) {
-    return `Please add at least ${MIN_CARETAKERS} caretaker.`;
+    return `Please add at least ${MIN_CARETAKERS} caregiver.`;
   }
   if (caretakers.length > MAX_CARETAKERS) {
-    return `You can add a maximum of ${MAX_CARETAKERS} caretakers.`;
+    return `You can add a maximum of ${MAX_CARETAKERS} caregivers.`;
   }
   const seenPhones = new Set<string>();
   const seenEmails = new Set<string>();
@@ -304,25 +304,25 @@ export function validateCaretakersList(caretakers: Caretaker[]): string | null {
       c.firstName !== undefined || c.lastName !== undefined;
     if (hasStructured) {
       if (!c.firstName?.trim()) {
-        return `Please enter Caretaker ${idx}'s first name.`;
+        return `Please enter Caregiver ${idx}'s first name.`;
       }
     } else if (!c.fullName.trim()) {
-      return `Please enter Caretaker ${idx}'s full name.`;
+      return `Please enter Caregiver ${idx}'s full name.`;
     }
     if (!isValidPhone(c.phone)) {
-      return `Please enter a valid phone number for Caretaker ${idx}.`;
+      return `Please enter a valid phone number for Caregiver ${idx}.`;
     }
     if (!isValidEmail(c.email)) {
-      return `Please enter a valid email address for Caretaker ${idx}.`;
+      return `Please enter a valid email address for Caregiver ${idx}.`;
     }
 
     const normalizedPhone = normalizePhone(c.phone);
     const normalizedEmail = c.email.trim().toLowerCase();
     if (seenPhones.has(normalizedPhone)) {
-      return `Caretaker ${idx}'s phone number duplicates another caretaker in your list.`;
+      return `Caregiver ${idx}'s phone number duplicates another caregiver in your list.`;
     }
     if (seenEmails.has(normalizedEmail)) {
-      return `Caretaker ${idx}'s email duplicates another caretaker in your list.`;
+      return `Caregiver ${idx}'s email duplicates another caregiver in your list.`;
     }
     seenPhones.add(normalizedPhone);
     seenEmails.add(normalizedEmail);
@@ -330,7 +330,7 @@ export function validateCaretakersList(caretakers: Caretaker[]): string | null {
     const code = c.linkCode?.trim();
     if (code) {
       if (seenCodes.has(code)) {
-        return `Caretaker ${idx} must have a distinct Patient Link Code.`;
+        return `Caregiver ${idx} must have a distinct Patient Link Code.`;
       }
       seenCodes.add(code);
     }

@@ -1,8 +1,7 @@
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
-import {Calendar, Edit3, Users} from 'lucide-react-native';
+import {Calendar, CheckCircle2, Edit3, Users} from 'lucide-react-native';
 import React, {useRef, useState} from 'react';
 import {
-  Animated as RNAnimated,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -21,22 +20,18 @@ import {CheckboxRow, TriggerPillChip} from '../components/CheckboxRow';
 import {ForgotPasswordModal} from '../components/ForgotPasswordModal';
 import {FormInput} from '../components/FormInput';
 import {LocationSelector} from '../components/LocationSelector';
+import {PopBadge} from '../components/MotionPrimitives';
 import {
   NameFieldsGroup,
   type NameFieldsErrorMap,
 } from '../components/NameFieldsGroup';
 import {PasswordConfirmModal} from '../components/PasswordConfirmModal';
 import {PrimaryButton} from '../components/PrimaryButton';
+import {ScreenTransitionEntry} from '../components/ReusableSplashScreen';
 import {StackHeader, useHeaderMetrics} from '../components/ScreenHeaderBar';
-import {
-  ScreenTransitionStage,
-  useScreenTransition,
-} from '../components/TransitionStage';
 import {useApp} from '../context/AppContext';
-import {
-  DEMO_DEFAULT_LOCATION,
-  RESPIRATORY_TRIGGERS,
-} from '../data/constants';
+import {DEMO_DEFAULT_LOCATION, RESPIRATORY_TRIGGERS} from '../data/constants';
+import {useAdaptiveKeyboardPadding} from '../hooks/useKeyboardInset';
 import type {RootStackParamList} from '../navigation/types';
 import {
   checkPhoneAvailableForSignup,
@@ -48,6 +43,8 @@ import {
   RADII,
   SPACING,
   TYPOGRAPHY,
+  bannerEnter,
+  bannerExit,
   fluidLayout,
   smoothFadeIn,
   staggeredEntry,
@@ -78,14 +75,12 @@ interface ProfileErrors extends NameFieldsErrorMap {
 export function ProfileScreen({navigation}: Props) {
   const {patient, updateProfile, isFirebaseLive} = useApp();
   const {contentTopPadding} = useHeaderMetrics();
+  const {contentBottomPadding, onKeyboardContainerLayout} =
+    useAdaptiveKeyboardPadding(SPACING.xxxl);
 
   const [isEditing, setIsEditing] = useState(false);
   const scrollViewRef = useRef<ScrollView>(null);
-  const navTransition = useScreenTransition({scrollRef: scrollViewRef});
-  const {stageStyle, isTransitioning, triggerExitThen} = useScreenTransition({
-    scrollRef: scrollViewRef,
-    subStageOnly: true,
-  });
+  const hasToggledModeRef = useRef(false);
 
   const initialName = resolveStructuredName(patient);
   const [firstName, setFirstName] = useState(initialName.firstName);
@@ -98,9 +93,7 @@ export function ProfileScreen({navigation}: Props) {
   const [showDobPicker, setShowDobPicker] = useState(false);
 
   const [triggers, setTriggers] = useState<string[]>(patient?.triggers ?? []);
-  const [otherTrigger, setOtherTrigger] = useState(
-    patient?.otherTrigger ?? '',
-  );
+  const [otherTrigger, setOtherTrigger] = useState(patient?.otherTrigger ?? '');
   const [location, setLocation] = useState<LocationData>(
     patient?.location ?? {...DEMO_DEFAULT_LOCATION},
   );
@@ -133,31 +126,21 @@ export function ProfileScreen({navigation}: Props) {
     setErrors({});
   };
 
+  const switchEditMode = (nextEditing: boolean) => {
+    hasToggledModeRef.current = true;
+    setIsEditing(nextEditing);
+    scrollViewRef.current?.scrollTo({y: 0, animated: true});
+  };
+
   const handleStartEdit = () => {
-    if (isTransitioning) {
-      return;
-    }
-    triggerExitThen(
-      () => {
-        syncDraftFromPatient();
-        setSavedBanner(false);
-        setIsEditing(true);
-      },
-      {playEntryAfter: true},
-    );
+    syncDraftFromPatient();
+    setSavedBanner(false);
+    switchEditMode(true);
   };
 
   const handleCancelEdit = () => {
-    if (isTransitioning) {
-      return;
-    }
-    triggerExitThen(
-      () => {
-        syncDraftFromPatient();
-        setIsEditing(false);
-      },
-      {playEntryAfter: true},
-    );
+    syncDraftFromPatient();
+    switchEditMode(false);
   };
 
   const handleConfirmDob = (selected: Date) => {
@@ -194,17 +177,18 @@ export function ProfileScreen({navigation}: Props) {
           country: location.country.trim(),
           state: location.state.trim(),
           city: location.city.trim(),
+          ...(location.countryCode?.trim()
+            ? {countryCode: location.countryCode.trim()}
+            : {}),
+          ...(location.stationId?.trim()
+            ? {stationId: location.stationId.trim()}
+            : {}),
         },
         isResidencySameAsCurrent: isResidencySame,
       });
       setActiveModal('none');
       setSavedBanner(true);
-      triggerExitThen(
-        () => {
-          setIsEditing(false);
-        },
-        {playEntryAfter: true},
-      );
+      switchEditMode(false);
     } catch (err) {
       setActiveModal('none');
       setErrors({
@@ -260,7 +244,8 @@ export function ProfileScreen({navigation}: Props) {
       middleName.trim() !== origName.middleName ||
       lastName.trim() !== origName.lastName ||
       phone.trim() !== (patient?.phone ?? '').trim() ||
-      email.trim().toLowerCase() !== (patient?.email ?? '').trim().toLowerCase() ||
+      email.trim().toLowerCase() !==
+        (patient?.email ?? '').trim().toLowerCase() ||
       normalizeDobToIso(dob) !== normalizeDobToIso(patient?.dob ?? '') ||
       bloodGroup !== (patient?.bloodGroup ?? '') ||
       sortedTriggers(triggers) !== sortedTriggers(patient?.triggers) ||
@@ -268,16 +253,13 @@ export function ProfileScreen({navigation}: Props) {
       location.country.trim() !== (origLocation.country ?? '').trim() ||
       location.state.trim() !== (origLocation.state ?? '').trim() ||
       location.city.trim() !== (origLocation.city ?? '').trim() ||
+      (location.stationId ?? '').trim() !==
+        (origLocation.stationId ?? '').trim() ||
       isResidencySame !== (patient?.isResidencySameAsCurrent ?? true);
 
     if (!hasProfileChanges) {
       setErrors({});
-      triggerExitThen(
-        () => {
-          setIsEditing(false);
-        },
-        {playEntryAfter: true},
-      );
+      switchEditMode(false);
       return;
     }
 
@@ -325,8 +307,7 @@ export function ProfileScreen({navigation}: Props) {
   const activeTriggers = patient?.triggers ?? triggers;
   const activeBloodGroup = patient?.bloodGroup || bloodGroup;
   const activeLocation = patient?.location ?? location;
-  const activeResidency =
-    patient?.isResidencySameAsCurrent ?? isResidencySame;
+  const activeResidency = patient?.isResidencySameAsCurrent ?? isResidencySame;
 
   return (
     <View style={styles.safeArea}>
@@ -337,365 +318,384 @@ export function ProfileScreen({navigation}: Props) {
       />
       <AmbientCanvasBackground />
 
-      <ScreenTransitionStage
-        stageStyle={navTransition.stageStyle}
-        isTransitioning={navTransition.isTransitioning}>
+      <ScreenTransitionEntry
+        duration={280}
+        translateYStart={6}
+        scaleStart={0.992}>
         <KeyboardAvoidingView
           style={styles.flex}
+          onLayout={onKeyboardContainerLayout}
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <ScrollView
             ref={scrollViewRef}
             contentContainerStyle={[
               styles.scrollContent,
-              {paddingTop: contentTopPadding},
+              {
+                paddingTop: contentTopPadding,
+                paddingBottom: contentBottomPadding,
+              },
             ]}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}>
-          {/* Ambient Caretaker Link Codes Banner */}
-          <Animated.View entering={staggeredEntry(0)}>
-            <AmbientSurface
-              backgroundColor={COLORS.tonalBlue}
-              glowColor={COLORS.tonalBlueGlow}
-              borderRadius={RADII.squircle}
-              style={styles.uidSurface}>
-              <View style={styles.uidLeft}>
-                <Text style={styles.uidLabel}>Caregiver Access</Text>
-                <Text style={styles.caretakerBannerTitle}>
-                  {patient?.caretakers?.length
-                    ? `${patient.caretakers.length} Caretaker${patient.caretakers.length > 1 ? 's' : ''} Linked`
-                    : 'No Caretakers Linked'}
-                </Text>
-                <Text style={styles.uidHelper}>
-                  {patient?.caretakers?.length
-                    ? 'Each caretaker gets their own unique Patient Link Code in Caretakers.'
-                    : 'Adding a caretaker is optional (0 to 4).'}
-                </Text>
-              </View>
-
-              <AnimatedPressable
-                onPress={() =>
-                  navTransition.triggerExitThen(() =>
-                    navigation.navigate('Caretakers'),
-                  )
-                }
-                transitionRole="screen"
-                style={styles.copyBtn}
-                testID="profile-manage-caretakers-btn"
-                accessibilityRole="button"
-                accessibilityLabel="Manage caretakers and link codes">
-                <Users size={15} color={COLORS.black} />
-                <Text style={styles.copyBtnText}>Manage</Text>
-              </AnimatedPressable>
-            </AmbientSurface>
-          </Animated.View>
-
-          {savedBanner ? (
-            <Animated.View
-              entering={smoothFadeIn}
-              style={styles.successBanner}
-              testID="profile-saved-banner">
-              <Text style={styles.successText}>
-                Profile changes saved to Firestore.
-              </Text>
-            </Animated.View>
-          ) : null}
-
-          <RNAnimated.View
-            pointerEvents={isTransitioning ? 'none' : 'auto'}
-            style={stageStyle}>
-            {!isEditing ? (
-              /* VIEW-ONLY SUMMARY MODE (Default) */
-              <View testID="profile-view-mode">
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}>
+            {/* Ambient Caregiver Link Codes Banner */}
+            <Animated.View entering={staggeredEntry(0)}>
               <AmbientSurface
-                backgroundColor={COLORS.tonalNeutral}
+                backgroundColor={COLORS.tonalBlue}
+                glowColor={COLORS.tonalBlueGlow}
                 borderRadius={RADII.squircle}
-                style={styles.viewSectionSurface}>
-                <Text style={styles.sectionTitle}>Personal Details</Text>
-                {renderViewField('First Name', displayName.firstName || firstName)}
-                {renderViewField(
-                  'Middle Name',
-                  displayName.middleName || 'Not provided',
-                )}
-                {renderViewField(
-                  'Last Name',
-                  (displayName.lastName || lastName) || 'Not provided',
-                )}
-                {renderViewField('Phone Number', patient?.phone ?? phone)}
-                {renderViewField('Email', patient?.email ?? email)}
-                {renderViewField(
-                  'Date of Birth',
-                  (patient?.dob ?? dob)
-                    ? formatDisplayDate(patient?.dob ?? dob)
-                    : '',
-                  true,
-                )}
-              </AmbientSurface>
-
-              <AmbientSurface
-                backgroundColor={COLORS.tonalNeutral}
-                borderRadius={RADII.squircle}
-                style={styles.viewSectionSurface}>
-                <Text style={styles.sectionTitle}>Blood Group</Text>
-                <View style={styles.selectedPillRow}>
-                  <View
-                    style={
-                      activeBloodGroup
-                        ? styles.selectedValuePill
-                        : styles.emptyValuePill
-                    }>
-                    <Text style={styles.selectedValueText}>
-                      {activeBloodGroup || 'Not selected'}
-                    </Text>
-                  </View>
+                style={styles.uidSurface}>
+                <View style={styles.uidLeft}>
+                  <Text style={styles.uidLabel}>Caregiver Access</Text>
+                  <Text style={styles.caretakerBannerTitle}>
+                    {patient?.caretakers?.length
+                      ? `${patient.caretakers.length} Caregiver${
+                          patient.caretakers.length > 1 ? 's' : ''
+                        } Linked`
+                      : 'No Caregivers Linked'}
+                  </Text>
+                  <Text style={styles.uidHelper}>
+                    {patient?.caretakers?.length
+                      ? 'Each caregiver gets their own unique Patient Link Code in Caregivers.'
+                      : 'Adding a caregiver is optional (0 to 4).'}
+                  </Text>
                 </View>
-              </AmbientSurface>
 
-              <AmbientSurface
-                backgroundColor={COLORS.tonalNeutral}
-                borderRadius={RADII.squircle}
-                style={styles.viewSectionSurface}>
-                <Text style={styles.sectionTitle}>Respiratory Triggers</Text>
-                {activeTriggers.length > 0 ? (
-                  <View style={styles.pillCloud}>
-                    {activeTriggers.map(item => (
-                      <View key={item} style={styles.selectedValuePill}>
+                <AnimatedPressable
+                  onPress={() => navigation.navigate('Caretakers')}
+                  style={styles.copyBtn}
+                  testID="profile-manage-caretakers-btn"
+                  accessibilityRole="button"
+                  accessibilityLabel="Manage caregivers and link codes">
+                  <Users size={15} color={COLORS.black} />
+                  <Text style={styles.copyBtnText}>Manage</Text>
+                </AnimatedPressable>
+              </AmbientSurface>
+            </Animated.View>
+
+            {savedBanner ? (
+              <Animated.View
+                entering={bannerEnter}
+                exiting={bannerExit}
+                style={styles.successBanner}
+                testID="profile-saved-banner">
+                <PopBadge activeKey={savedBanner}>
+                  <CheckCircle2 size={16} color={COLORS.black} />
+                </PopBadge>
+                <Text style={styles.successText}>
+                  Profile changes saved to Firestore.
+                </Text>
+              </Animated.View>
+            ) : null}
+
+            <Animated.View
+              key={isEditing ? 'edit' : 'view'}
+              layout={fluidLayout}
+              entering={hasToggledModeRef.current ? smoothFadeIn : undefined}>
+              {!isEditing ? (
+                /* VIEW-ONLY SUMMARY MODE (Default) */
+                <View testID="profile-view-mode">
+                  <AmbientSurface
+                    backgroundColor={COLORS.tonalNeutral}
+                    borderRadius={RADII.squircle}
+                    style={styles.viewSectionSurface}>
+                    <Text style={styles.sectionTitle}>Personal Details</Text>
+                    {renderViewField(
+                      'First Name',
+                      displayName.firstName || firstName,
+                    )}
+                    {renderViewField(
+                      'Middle Name',
+                      displayName.middleName || 'Not provided',
+                    )}
+                    {renderViewField(
+                      'Last Name',
+                      displayName.lastName || lastName || 'Not provided',
+                    )}
+                    {renderViewField('Phone Number', patient?.phone ?? phone)}
+                    {renderViewField('Email', patient?.email ?? email)}
+                    {renderViewField(
+                      'Date of Birth',
+                      patient?.dob ?? dob
+                        ? formatDisplayDate(patient?.dob ?? dob)
+                        : '',
+                      true,
+                    )}
+                  </AmbientSurface>
+
+                  <AmbientSurface
+                    backgroundColor={COLORS.tonalNeutral}
+                    borderRadius={RADII.squircle}
+                    style={styles.viewSectionSurface}>
+                    <Text style={styles.sectionTitle}>Blood Group</Text>
+                    <View style={styles.selectedPillRow}>
+                      <View
+                        style={
+                          activeBloodGroup
+                            ? styles.selectedValuePill
+                            : styles.emptyValuePill
+                        }>
                         <Text style={styles.selectedValueText}>
-                          {item === 'Other' && patient?.otherTrigger
-                            ? `Other: ${patient.otherTrigger}`
-                            : item}
+                          {activeBloodGroup || 'Not selected'}
                         </Text>
                       </View>
+                    </View>
+                  </AmbientSurface>
+
+                  <AmbientSurface
+                    backgroundColor={COLORS.tonalNeutral}
+                    borderRadius={RADII.squircle}
+                    style={styles.viewSectionSurface}>
+                    <Text style={styles.sectionTitle}>
+                      Respiratory Triggers
+                    </Text>
+                    {activeTriggers.length > 0 ? (
+                      <View style={styles.pillCloud}>
+                        {activeTriggers.map(item => (
+                          <View key={item} style={styles.selectedValuePill}>
+                            <Text style={styles.selectedValueText}>
+                              {item === 'Other' && patient?.otherTrigger
+                                ? `Other: ${patient.otherTrigger}`
+                                : item}
+                            </Text>
+                          </View>
+                        ))}
+                      </View>
+                    ) : (
+                      <Text style={styles.emptyValueNote}>
+                        No triggers recorded yet.
+                      </Text>
+                    )}
+                  </AmbientSurface>
+
+                  <AmbientSurface
+                    backgroundColor={COLORS.tonalNeutral}
+                    borderRadius={RADII.squircle}
+                    style={styles.viewSectionSurface}>
+                    <Text style={styles.sectionTitle}>
+                      Location & Residency
+                    </Text>
+                    {renderViewField(
+                      'Location',
+                      `${activeLocation.city}, ${activeLocation.state}, ${activeLocation.country}`,
+                    )}
+                    {renderViewField(
+                      'Residency Same as Current',
+                      activeResidency ? 'Yes' : 'No',
+                      true,
+                    )}
+                  </AmbientSurface>
+
+                  <PrimaryButton
+                    title="Edit Profile"
+                    variant="primary"
+                    onPress={handleStartEdit}
+                    style={styles.editBottomBtn}
+                    testID="profile-edit-btn"
+                  />
+                </View>
+              ) : (
+                /* EDIT MODE (Unlocked after pressing Edit) */
+                <View testID="profile-edit-mode">
+                  <Text style={styles.sectionTitle}>Personal Details</Text>
+
+                  <NameFieldsGroup
+                    firstName={firstName}
+                    middleName={middleName}
+                    lastName={lastName}
+                    onChangeFirstName={v => {
+                      setFirstName(v);
+                      setErrors(prev => ({...prev, firstName: undefined}));
+                    }}
+                    onChangeMiddleName={setMiddleName}
+                    onChangeLastName={v => {
+                      setLastName(v);
+                      setErrors(prev => ({...prev, lastName: undefined}));
+                    }}
+                    errors={{
+                      firstName: errors.firstName,
+                      middleName: errors.middleName,
+                      lastName: errors.lastName,
+                    }}
+                    testIdPrefix="profile"
+                  />
+
+                  <FormInput
+                    label="Phone Number"
+                    value={phone}
+                    onChangeText={v => {
+                      setPhone(v);
+                      setErrors(prev => ({...prev, phone: undefined}));
+                    }}
+                    error={errors.phone}
+                    keyboardType="phone-pad"
+                    testID="profile-phone"
+                  />
+
+                  <FormInput
+                    label="Email"
+                    value={email}
+                    onChangeText={v => {
+                      setEmail(v);
+                      setErrors(prev => ({...prev, email: undefined}));
+                    }}
+                    error={errors.email}
+                    keyboardType="email-address"
+                    autoCapitalize="none"
+                    testID="profile-email"
+                  />
+
+                  <View style={styles.dobWrapper}>
+                    <Text style={styles.dobLabel}>
+                      Date of Birth (YYYY-MM-DD)
+                    </Text>
+                    <AnimatedPressable
+                      onPress={() => setShowDobPicker(true)}
+                      style={styles.dobPill}>
+                      <Text style={styles.dobValue}>
+                        {dob ? formatDisplayDate(dob) : 'YYYY-MM-DD'}
+                      </Text>
+                      <Calendar size={18} color={COLORS.textSecondary} />
+                    </AnimatedPressable>
+                  </View>
+
+                  <View style={styles.hairline} />
+
+                  <Text style={styles.sectionTitle}>Blood Group</Text>
+                  <View style={styles.bloodGroupSection}>
+                    <BloodGroupSelector
+                      value={bloodGroup}
+                      onChange={setBloodGroup}
+                    />
+                  </View>
+
+                  <View style={styles.hairline} />
+
+                  <Text style={styles.sectionTitle}>Respiratory Triggers</Text>
+                  <View style={styles.pillCloud}>
+                    {RESPIRATORY_TRIGGERS.map(item => (
+                      <TriggerPillChip
+                        key={item}
+                        label={item}
+                        selected={triggers.includes(item)}
+                        onPress={() => toggleTrigger(item)}
+                      />
                     ))}
                   </View>
-                ) : (
-                  <Text style={styles.emptyValueNote}>
-                    No triggers recorded yet.
+
+                  {hasOther ? (
+                    <Animated.View
+                      entering={smoothFadeIn}
+                      layout={fluidLayout}
+                      style={styles.otherInputWrap}>
+                      <FormInput
+                        label="Custom Trigger"
+                        value={otherTrigger}
+                        onChangeText={v => {
+                          setOtherTrigger(v);
+                          setErrors(prev => ({
+                            ...prev,
+                            otherTrigger: undefined,
+                          }));
+                        }}
+                        error={errors.otherTrigger}
+                        placeholder="Specify custom trigger"
+                      />
+                    </Animated.View>
+                  ) : null}
+
+                  <View style={styles.hairline} />
+
+                  <Text style={styles.sectionTitle}>Residency & Location</Text>
+                  <Text style={styles.residencyQuestion}>
+                    Saving updates stores your Country, State, and City in
+                    Firebase so caregivers can view your area. Automatic live
+                    location checks on Home are never stored in Firebase.
                   </Text>
-                )}
-              </AmbientSurface>
-
-              <AmbientSurface
-                backgroundColor={COLORS.tonalNeutral}
-                borderRadius={RADII.squircle}
-                style={styles.viewSectionSurface}>
-                <Text style={styles.sectionTitle}>Location & Residency</Text>
-                {renderViewField(
-                  'Location',
-                  `${activeLocation.city}, ${activeLocation.state}, ${activeLocation.country}`,
-                )}
-                {renderViewField(
-                  'Residency Same as Current',
-                  activeResidency ? 'Yes' : 'No',
-                  true,
-                )}
-              </AmbientSurface>
-
-              <PrimaryButton
-                title="Edit Profile"
-                variant="primary"
-                onPress={handleStartEdit}
-                style={styles.editBottomBtn}
-                testID="profile-edit-btn"
-              />
-              </View>
-            ) : (
-              /* EDIT MODE (Unlocked after pressing Edit) */
-              <View testID="profile-edit-mode">
-              <Text style={styles.sectionTitle}>Personal Details</Text>
-
-              <NameFieldsGroup
-                firstName={firstName}
-                middleName={middleName}
-                lastName={lastName}
-                onChangeFirstName={v => {
-                  setFirstName(v);
-                  setErrors(prev => ({...prev, firstName: undefined}));
-                }}
-                onChangeMiddleName={setMiddleName}
-                onChangeLastName={v => {
-                  setLastName(v);
-                  setErrors(prev => ({...prev, lastName: undefined}));
-                }}
-                errors={{
-                  firstName: errors.firstName,
-                  middleName: errors.middleName,
-                  lastName: errors.lastName,
-                }}
-                testIdPrefix="profile"
-              />
-
-              <FormInput
-                label="Phone Number"
-                value={phone}
-                onChangeText={v => {
-                  setPhone(v);
-                  setErrors(prev => ({...prev, phone: undefined}));
-                }}
-                error={errors.phone}
-                keyboardType="phone-pad"
-                testID="profile-phone"
-              />
-
-              <FormInput
-                label="Email"
-                value={email}
-                onChangeText={v => {
-                  setEmail(v);
-                  setErrors(prev => ({...prev, email: undefined}));
-                }}
-                error={errors.email}
-                keyboardType="email-address"
-                autoCapitalize="none"
-                testID="profile-email"
-              />
-
-              <View style={styles.dobWrapper}>
-                <Text style={styles.dobLabel}>Date of Birth (YYYY-MM-DD)</Text>
-                <AnimatedPressable
-                  onPress={() => setShowDobPicker(true)}
-                  transitionRole="popup"
-                  style={styles.dobPill}>
-                  <Text style={styles.dobValue}>
-                    {dob ? formatDisplayDate(dob) : 'YYYY-MM-DD'}
-                  </Text>
-                  <Calendar size={18} color={COLORS.textSecondary} />
-                </AnimatedPressable>
-              </View>
-
-              <View style={styles.hairline} />
-
-              <Text style={styles.sectionTitle}>Blood Group</Text>
-              <View style={styles.bloodGroupSection}>
-                <BloodGroupSelector
-                  value={bloodGroup}
-                  onChange={setBloodGroup}
-                />
-              </View>
-
-              <View style={styles.hairline} />
-
-              <Text style={styles.sectionTitle}>Respiratory Triggers</Text>
-              <View style={styles.pillCloud}>
-                {RESPIRATORY_TRIGGERS.map(item => (
-                  <TriggerPillChip
-                    key={item}
-                    label={item}
-                    selected={triggers.includes(item)}
-                    onPress={() => toggleTrigger(item)}
-                  />
-                ))}
-              </View>
-
-              {hasOther ? (
-                <Animated.View
-                  entering={smoothFadeIn}
-                  layout={fluidLayout}
-                  style={styles.otherInputWrap}>
-                  <FormInput
-                    label="Custom Trigger"
-                    value={otherTrigger}
-                    onChangeText={v => {
-                      setOtherTrigger(v);
-                      setErrors(prev => ({...prev, otherTrigger: undefined}));
+                  <LocationSelector
+                    value={location}
+                    includeAqiStations={false}
+                    onChange={next => {
+                      setLocation(next);
+                      setErrors(prev => ({...prev, location: undefined}));
                     }}
-                    error={errors.otherTrigger}
-                    placeholder="Specify custom trigger"
                   />
-                </Animated.View>
-              ) : null}
+                  {errors.location ? (
+                    <Animated.Text
+                      entering={smoothFadeIn}
+                      style={styles.inlineErrorText}>
+                      {errors.location}
+                    </Animated.Text>
+                  ) : null}
 
-              <View style={styles.hairline} />
+                  <Text style={styles.residencyQuestion}>
+                    Location of residency — is it the same as where you live
+                    right now?
+                  </Text>
+                  <CheckboxRow
+                    label="Yes"
+                    checked={isResidencySame === true}
+                    onPress={() => setIsResidencySame(true)}
+                    radio
+                  />
+                  <CheckboxRow
+                    label="No"
+                    checked={isResidencySame === false}
+                    onPress={() => setIsResidencySame(false)}
+                    radio
+                  />
 
-              <Text style={styles.sectionTitle}>Residency & Location</Text>
-              <Text style={styles.residencyQuestion}>
-                Saving updates stores your Country, State, and City in Firebase
-                so caretakers can view your area. Automatic live location checks
-                on Home are never stored in Firebase.
-              </Text>
-              <LocationSelector
-                value={location}
-                onChange={next => {
-                  setLocation(next);
-                  setErrors(prev => ({...prev, location: undefined}));
-                }}
-              />
-              {errors.location ? (
-                <Animated.Text
-                  entering={smoothFadeIn}
-                  style={styles.inlineErrorText}>
-                  {errors.location}
-                </Animated.Text>
-              ) : null}
+                  {errors.general ? (
+                    <Animated.Text
+                      entering={smoothFadeIn}
+                      style={styles.inlineErrorText}>
+                      {errors.general}
+                    </Animated.Text>
+                  ) : null}
 
-              <Text style={styles.residencyQuestion}>
-                Location of residency — is it the same as where you live right
-                now?
-              </Text>
-              <CheckboxRow
-                label="Yes"
-                checked={isResidencySame === true}
-                onPress={() => setIsResidencySame(true)}
-                radio
-              />
-              <CheckboxRow
-                label="No"
-                checked={isResidencySame === false}
-                onPress={() => setIsResidencySame(false)}
-                radio
-              />
+                  <View style={styles.editActionGroup}>
+                    <PrimaryButton
+                      title="Save Profile Changes"
+                      variant="primary"
+                      loading={saving}
+                      onPress={handleSave}
+                      testID="profile-save-btn"
+                    />
+                    <PrimaryButton
+                      title="Cancel"
+                      variant="secondary"
+                      onPress={handleCancelEdit}
+                      testID="profile-cancel-btn"
+                    />
+                  </View>
+                </View>
+              )}
+            </Animated.View>
+          </ScrollView>
+        </KeyboardAvoidingView>
 
-              {errors.general ? (
-                <Animated.Text
-                  entering={smoothFadeIn}
-                  style={styles.inlineErrorText}>
-                  {errors.general}
-                </Animated.Text>
-              ) : null}
-
-              <View style={styles.editActionGroup}>
-                <PrimaryButton
-                  title="Save Profile Changes"
-                  variant="primary"
-                  loading={saving}
-                  onPress={handleSave}
-                  testID="profile-save-btn"
-                />
-                <PrimaryButton
-                  title="Cancel"
-                  variant="secondary"
-                  onPress={handleCancelEdit}
-                  testID="profile-cancel-btn"
-                />
-              </View>
-              </View>
-            )}
-          </RNAnimated.View>
-        </ScrollView>
-      </KeyboardAvoidingView>
-
-      <StackHeader
-        title="Your Profile"
-        onBack={() => navTransition.triggerExitThen(() => navigation.goBack())}
-        rightElement={
-          !isEditing ? (
-            <AnimatedPressable
-              onPress={handleStartEdit}
-              style={styles.headerEditPill}
-              testID="profile-header-edit-btn">
-              <Edit3 size={14} color={COLORS.black} />
-              <Text style={styles.headerEditText}>Edit</Text>
-            </AnimatedPressable>
-          ) : (
-            <AnimatedPressable
-              onPress={handleCancelEdit}
-              style={styles.headerCancelPill}
-              testID="profile-header-cancel-btn">
-              <Text style={styles.headerCancelText}>Cancel</Text>
-            </AnimatedPressable>
-          )
-        }
-      />
-      </ScreenTransitionStage>
+        <StackHeader
+          title="Your Profile"
+          onBack={() => navigation.goBack()}
+          rightElement={
+            !isEditing ? (
+              <AnimatedPressable
+                onPress={handleStartEdit}
+                style={styles.headerEditPill}
+                testID="profile-header-edit-btn">
+                <Edit3 size={14} color={COLORS.black} />
+                <Text style={styles.headerEditText}>Edit</Text>
+              </AnimatedPressable>
+            ) : (
+              <AnimatedPressable
+                onPress={handleCancelEdit}
+                style={styles.headerCancelPill}
+                testID="profile-header-cancel-btn">
+                <Text style={styles.headerCancelText}>Cancel</Text>
+              </AnimatedPressable>
+            )
+          }
+        />
+      </ScreenTransitionEntry>
 
       <AerionDatePickerModal
         visible={showDobPicker}
@@ -807,6 +807,9 @@ const styles = StyleSheet.create({
     color: COLORS.black,
   },
   successBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
     backgroundColor: COLORS.tonalBlue,
     borderRadius: RADII.lg,
     padding: SPACING.md,

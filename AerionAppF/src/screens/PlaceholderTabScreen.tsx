@@ -17,16 +17,14 @@ import {
   CustomBottomBar,
   type BottomTabKey,
 } from '../components/CustomBottomBar';
+import {HeroFloatDepth} from '../components/MotionPrimitives';
 import {PrimaryButton} from '../components/PrimaryButton';
+import {ScreenTransitionEntry} from '../components/ReusableSplashScreen';
 import {
   DashboardTopBar,
   useHeaderMetrics,
 } from '../components/ScreenHeaderBar';
 import {SideDrawer, type DrawerDestination} from '../components/SideDrawer';
-import {
-  ScreenTransitionStage,
-  useScreenTransition,
-} from '../components/TransitionStage';
 import {useApp} from '../context/AppContext';
 import type {RootStackParamList} from '../navigation/types';
 import {
@@ -35,6 +33,7 @@ import {
   SPACING,
   TYPOGRAPHY,
   staggeredEntry,
+  zoomPopEntry,
 } from '../theme/theme';
 import {resolveFirstName} from '../utils/validation';
 
@@ -45,7 +44,6 @@ export function PlaceholderTabScreen({navigation, route}: Props) {
   const {patient, session, signOut} = useApp();
   const {contentTopPadding} = useHeaderMetrics();
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const {stageStyle, isTransitioning, triggerExitThen} = useScreenTransition();
   const homeRoute =
     session?.role === 'caretaker' ? 'CaretakerHome' : 'Home';
 
@@ -57,47 +55,34 @@ export function PlaceholderTabScreen({navigation, route}: Props) {
 
   const handleBottomTab = (tab: BottomTabKey) => {
     if (tab === activeTab) {
-      triggerExitThen(() => navigation.navigate('Home'));
+      navigation.navigate('Home');
       return;
     }
     if (tab === 'Medications') {
-      triggerExitThen(() => navigation.navigate('Medications'));
+      navigation.navigate('Medications');
     } else if (tab === 'Tab2') {
-      triggerExitThen(() => {
-        navigation.navigate('PlaceholderTab', {
-          tabNumber: 2,
-          title: 'Respiratory Vitals',
-          subtitle:
-            'Peak flow readings and daily breathing trends will appear here.',
-        });
+      navigation.navigate('PlaceholderTab', {
+        tabNumber: 2,
+        title: 'Respiratory Vitals',
+        subtitle:
+          'Peak flow readings and daily breathing trends will appear here.',
       });
     } else if (tab === 'Tab3') {
-      triggerExitThen(() => {
-        navigation.navigate('PlaceholderTab', {
-          tabNumber: 3,
-          title: 'Trigger Log',
-          subtitle:
-            'Symptom diary and environmental trigger correlation tools coming soon.',
-        });
-      });
+      navigation.navigate('Breathwork');
     } else {
-      triggerExitThen(() => {
-        navigation.navigate('FaqChat');
-      });
+      navigation.navigate('FaqChat');
     }
   };
 
   const handleDrawerNavigate = (dest: DrawerDestination) => {
-    triggerExitThen(() => navigation.navigate(dest));
+    navigation.navigate(dest);
   };
 
-  const handleSignOut = () => {
-    triggerExitThen(async () => {
-      await signOut();
-      navigation.reset({
-        index: 0,
-        routes: [{name: 'SplashRole', params: {skipAnimation: true}}],
-      });
+  const handleSignOut = async () => {
+    await signOut();
+    navigation.reset({
+      index: 0,
+      routes: [{name: 'SplashRole', params: {skipAnimation: true}}],
     });
   };
 
@@ -109,18 +94,13 @@ export function PlaceholderTabScreen({navigation, route}: Props) {
         barStyle="dark-content"
       />
       <DrawerScaleContainer isDrawerOpen={drawerOpen}>
-        <ScreenTransitionStage
-          stageStyle={stageStyle}
-          isTransitioning={isTransitioning}>
+        <ScreenTransitionEntry duration={280} translateYStart={6}>
           <View style={styles.safeArea}>
             <View style={[styles.content, {paddingTop: contentTopPadding}]}>
               <AnimatedPressable
                 onPress={() =>
-                  triggerExitThen(() =>
-                    navigation.navigate(homeRoute, {scrollToTopAt: Date.now()}),
-                  )
+                  navigation.navigate(homeRoute, {scrollToTopAt: Date.now()})
                 }
-                transitionRole="screen"
                 style={styles.backToDashPill}>
                 <ArrowLeft size={15} color={COLORS.black} />
                 <Text style={styles.backToDashText}>Dashboard</Text>
@@ -132,24 +112,27 @@ export function PlaceholderTabScreen({navigation, route}: Props) {
                   glowColor={COLORS.tonalBlueGlow}
                   borderRadius={RADII.squircle}
                   style={styles.stubSurface}>
-                  <View style={styles.iconCircle}>
-                    <Icon size={28} color={COLORS.black} strokeWidth={1.75} />
-                  </View>
-                  <View style={styles.badgePill}>
+                  <HeroFloatDepth amplitude={4.5} durationMs={3000}>
+                    <Animated.View
+                      entering={zoomPopEntry(0)}
+                      style={styles.iconCircle}>
+                      <Icon size={28} color={COLORS.black} strokeWidth={1.75} />
+                    </Animated.View>
+                  </HeroFloatDepth>
+                  <Animated.View
+                    entering={zoomPopEntry(1)}
+                    style={styles.badgePill}>
                     <Text style={styles.badge}>
                       Module {tabNumber} • Coming Soon
                     </Text>
-                  </View>
+                  </Animated.View>
                   <Text style={styles.title}>{title}</Text>
                   <Text style={styles.subtitle}>{subtitle}</Text>
 
                   <PrimaryButton
                     title="Return to Dashboard"
                     variant="primary"
-                    transitionRole="screen"
-                    onPress={() =>
-                      triggerExitThen(() => navigation.navigate('Home'))
-                    }
+                    onPress={() => navigation.navigate('Home')}
                     style={styles.returnBtn}
                   />
                 </AmbientSurface>
@@ -165,15 +148,12 @@ export function PlaceholderTabScreen({navigation, route}: Props) {
 
             <DashboardTopBar
               onMenuPress={() => setDrawerOpen(true)}
-              brandNavigatesScreen
               onBrandPress={() =>
-                triggerExitThen(() =>
-                  navigation.navigate(homeRoute, {scrollToTopAt: Date.now()}),
-                )
+                navigation.navigate(homeRoute, {scrollToTopAt: Date.now()})
               }
             />
-          </View>
-        </ScreenTransitionStage>
+        </View>
+        </ScreenTransitionEntry>
       </DrawerScaleContainer>
 
       <SideDrawer

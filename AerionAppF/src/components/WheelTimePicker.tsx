@@ -25,13 +25,13 @@ export interface WheelTimePickerProps {
   value?: WheelTimeValue;
   initialTime?: WheelTimeValue;
   onTimeChange: (time: WheelTimeValue) => void;
+  rowHeight?: number;
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }
 
-const ROW_HEIGHT = 48;
+const DEFAULT_ROW_HEIGHT = 48;
 const VISIBLE_ROWS = 3;
-const WHEEL_HEIGHT = ROW_HEIGHT * VISIBLE_ROWS;
 
 const HOURS_BASE: readonly number[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 const MINUTES_BASE: readonly number[] = Array.from({length: 60}, (_, i) => i);
@@ -75,6 +75,7 @@ interface WheelRowProps {
   label: string;
   isSpacer: boolean;
   isSelected: boolean;
+  rowHeight: number;
   scrollY: Animated.Value;
   onPress: (centerIndex: number) => void;
 }
@@ -84,18 +85,19 @@ const WheelRow = React.memo(function WheelRow({
   label,
   isSpacer,
   isSelected,
+  rowHeight,
   scrollY,
   onPress,
 }: WheelRowProps) {
   if (isSpacer) {
-    return <View style={styles.rowSlot} />;
+    return <View style={[styles.rowSlot, {height: rowHeight}]} />;
   }
 
-  // Slot at array index `i` sits dead-center in row 1 when scrollY === (i - 1) * ROW_HEIGHT.
+  // Slot at array index `i` sits dead-center in row 1 when scrollY === (i - 1) * rowHeight.
   const inputRange = [
-    (index - 2) * ROW_HEIGHT,
-    (index - 1) * ROW_HEIGHT,
-    index * ROW_HEIGHT,
+    (index - 2) * rowHeight,
+    (index - 1) * rowHeight,
+    index * rowHeight,
   ];
 
   const opacity = scrollY.interpolate({
@@ -110,18 +112,23 @@ const WheelRow = React.memo(function WheelRow({
     extrapolate: 'clamp',
   });
 
+  const fontSize = rowHeight >= 44 ? 25 : rowHeight >= 40 ? 24 : 22;
+
   return (
-    <Pressable onPress={() => onPress(index)} style={styles.rowSlot}>
+    <Pressable
+      onPress={() => onPress(index)}
+      style={[styles.rowSlot, {height: rowHeight}]}>
       <Animated.View
         style={[
           styles.rowAnimatedWrap,
-          {opacity, transform: [{scale}]},
+          {height: rowHeight, opacity, transform: [{scale}]},
         ]}>
         <Text
           numberOfLines={1}
           allowFontScaling={false}
           style={[
             styles.rowTextBase,
+            {height: rowHeight, lineHeight: rowHeight, fontSize},
             isSelected ? styles.rowTextActive : styles.rowTextMuted,
           ]}>
           {label}
@@ -138,6 +145,7 @@ interface WheelColumnProps<T extends string | number> {
   loop: boolean;
   cycles?: number;
   middleCycle?: number;
+  rowHeight: number;
   columnStyle: StyleProp<ViewStyle>;
   onValueChange: (value: T) => void;
   testID?: string;
@@ -150,6 +158,7 @@ function WheelColumn<T extends string | number>({
   loop,
   cycles = 1,
   middleCycle = 0,
+  rowHeight,
   columnStyle,
   onValueChange,
   testID,
@@ -213,18 +222,18 @@ function WheelColumn<T extends string | number>({
   );
 
   const initialContentOffset = useMemo(
-    () => ({x: 0, y: initialTopIndex * ROW_HEIGHT}),
-    [initialTopIndex],
+    () => ({x: 0, y: initialTopIndex * rowHeight}),
+    [initialTopIndex, rowHeight],
   );
 
-  const latestOffsetRef = useRef<number>(initialTopIndex * ROW_HEIGHT);
+  const latestOffsetRef = useRef<number>(initialTopIndex * rowHeight);
   const scrollY = useRef(
-    new Animated.Value(initialTopIndex * ROW_HEIGHT),
+    new Animated.Value(initialTopIndex * rowHeight),
   ).current;
 
   const nonLoopSnapOffsets = useMemo<number[] | undefined>(
-    () => (loop ? undefined : items.map((_, idx) => idx * ROW_HEIGHT)),
-    [loop, items],
+    () => (loop ? undefined : items.map((_, idx) => idx * rowHeight)),
+    [loop, items, rowHeight],
   );
 
   const jumpToTopIndex = useCallback(
@@ -232,19 +241,19 @@ function WheelColumn<T extends string | number>({
       const clampedTop = loop
         ? Math.max(0, Math.min(slots.length - VISIBLE_ROWS, topIndex))
         : Math.max(0, Math.min(items.length - 1, topIndex));
-      const y = clampedTop * ROW_HEIGHT;
+      const y = clampedTop * rowHeight;
       latestOffsetRef.current = y;
       scrollRef.current?.scrollTo({x: 0, y, animated});
       if (!animated) {
         scrollY.setValue(y);
       }
     },
-    [loop, slots.length, items.length, scrollY],
+    [loop, slots.length, items.length, rowHeight, scrollY],
   );
 
   const resolveValueAtOffset = useCallback(
     (offsetY: number): {value: T; rawTop: number; rawCenter: number; valIdx: number} => {
-      const rawTop = Math.round(offsetY / ROW_HEIGHT);
+      const rawTop = Math.round(offsetY / rowHeight);
       if (!loop) {
         const clampedTop = Math.max(0, Math.min(items.length - 1, rawTop));
         return {
@@ -258,7 +267,7 @@ function WheelColumn<T extends string | number>({
       const valIdx = ((rawCenter % items.length) + items.length) % items.length;
       return {value: items[valIdx], rawTop, rawCenter, valIdx};
     },
-    [items, loop],
+    [items, loop, rowHeight],
   );
 
   useEffect(() => {
@@ -307,7 +316,7 @@ function WheelColumn<T extends string | number>({
       commitCenteredValue(nextVal);
 
       if (!loop) {
-        const exactY = rawTop * ROW_HEIGHT;
+        const exactY = rawTop * rowHeight;
         if (Math.abs(offsetY - exactY) > 0.5) {
           jumpToTopIndex(rawTop, true);
         }
@@ -323,7 +332,7 @@ function WheelColumn<T extends string | number>({
         return;
       }
 
-      const exactY = rawTop * ROW_HEIGHT;
+      const exactY = rawTop * rowHeight;
       if (Math.abs(offsetY - exactY) > 0.5) {
         jumpToTopIndex(rawTop, true);
       }
@@ -332,6 +341,7 @@ function WheelColumn<T extends string | number>({
       resolveValueAtOffset,
       commitCenteredValue,
       loop,
+      rowHeight,
       items.length,
       slots.length,
       middleCycle,
@@ -402,16 +412,22 @@ function WheelColumn<T extends string | number>({
       didUserScrollRef.current = true;
       const targetTop = Math.max(0, centerIndex - 1);
       jumpToTopIndex(targetTop, true);
-      const {value: pressedVal} = resolveValueAtOffset(targetTop * ROW_HEIGHT);
+      const {value: pressedVal} = resolveValueAtOffset(targetTop * rowHeight);
       commitCenteredValue(pressedVal);
       if (snapTimerRef.current) {
         clearTimeout(snapTimerRef.current);
       }
       snapTimerRef.current = setTimeout(() => {
-        settleAtOffset(targetTop * ROW_HEIGHT);
+        settleAtOffset(targetTop * rowHeight);
       }, 240);
     },
-    [jumpToTopIndex, resolveValueAtOffset, commitCenteredValue, settleAtOffset],
+    [
+      jumpToTopIndex,
+      resolveValueAtOffset,
+      rowHeight,
+      commitCenteredValue,
+      settleAtOffset,
+    ],
   );
 
   const syncInitialPosition = useCallback(() => {
@@ -444,12 +460,18 @@ function WheelColumn<T extends string | number>({
   );
 
   return (
-    <View style={[styles.columnViewport, columnStyle]} testID={testID}>
+    <View
+      style={[
+        styles.columnViewport,
+        {height: rowHeight * VISIBLE_ROWS},
+        columnStyle,
+      ]}
+      testID={testID}>
       <Animated.ScrollView
         ref={scrollRef}
         contentOffset={initialContentOffset}
         showsVerticalScrollIndicator={false}
-        snapToInterval={loop ? ROW_HEIGHT : undefined}
+        snapToInterval={loop ? rowHeight : undefined}
         snapToOffsets={nonLoopSnapOffsets}
         snapToAlignment="start"
         decelerationRate="fast"
@@ -471,6 +493,7 @@ function WheelColumn<T extends string | number>({
             label={slot.label}
             isSpacer={slot.isSpacer}
             isSelected={!slot.isSpacer && slot.value === liveValue}
+            rowHeight={rowHeight}
             scrollY={scrollY}
             onPress={handleRowPress}
           />
@@ -489,11 +512,14 @@ export function WheelTimePicker({
   value,
   initialTime,
   onTimeChange,
+  rowHeight = DEFAULT_ROW_HEIGHT,
   style,
   testID,
 }: WheelTimePickerProps) {
   const seed = value ?? initialTime ?? {hour: 8, minute: 0, period: 'am'};
   const currentRef = useRef<WheelTimeValue>(seed);
+  const wheelHeight = rowHeight * VISIBLE_ROWS;
+  const colonFontSize = rowHeight >= 44 ? 25 : rowHeight >= 40 ? 24 : 22;
 
   if (value) {
     currentRef.current = value;
@@ -537,7 +563,9 @@ export function WheelTimePicker({
   );
 
   return (
-    <View style={[styles.container, style]} testID={testID ?? 'wheel-time-picker'}>
+    <View
+      style={[styles.container, {height: wheelHeight}, style]}
+      testID={testID ?? 'wheel-time-picker'}>
       <WheelColumn
         items={HOURS_BASE}
         selectedValue={seed.hour}
@@ -545,13 +573,21 @@ export function WheelTimePicker({
         loop
         cycles={HOUR_CYCLES}
         middleCycle={HOUR_MIDDLE_CYCLE}
+        rowHeight={rowHeight}
         columnStyle={styles.numberColumn}
         onValueChange={handleHourChange}
         testID="wheel-hours"
       />
 
-      <View style={styles.colonColumn} pointerEvents="none">
-        <Text allowFontScaling={false} style={styles.colonText}>
+      <View
+        style={[styles.colonColumn, {height: wheelHeight}]}
+        pointerEvents="none">
+        <Text
+          allowFontScaling={false}
+          style={[
+            styles.colonText,
+            {height: rowHeight, lineHeight: rowHeight, fontSize: colonFontSize},
+          ]}>
           :
         </Text>
       </View>
@@ -563,6 +599,7 @@ export function WheelTimePicker({
         loop
         cycles={MINUTE_CYCLES}
         middleCycle={MINUTE_MIDDLE_CYCLE}
+        rowHeight={rowHeight}
         columnStyle={styles.numberColumn}
         onValueChange={handleMinuteChange}
         testID="wheel-minutes"
@@ -573,6 +610,7 @@ export function WheelTimePicker({
         selectedValue={seed.period}
         formatItem={formatPeriod}
         loop={false}
+        rowHeight={rowHeight}
         columnStyle={styles.periodColumn}
         onValueChange={handlePeriodChange}
         testID="wheel-period"
@@ -586,12 +624,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    height: WHEEL_HEIGHT,
+    height: DEFAULT_ROW_HEIGHT * VISIBLE_ROWS,
     paddingHorizontal: SPACING.sm,
     backgroundColor: 'transparent',
   },
   columnViewport: {
-    height: WHEEL_HEIGHT,
+    height: DEFAULT_ROW_HEIGHT * VISIBLE_ROWS,
     overflow: 'hidden',
   },
   numberColumn: {
@@ -603,15 +641,15 @@ const styles = StyleSheet.create({
   },
   colonColumn: {
     width: 18,
-    height: WHEEL_HEIGHT,
+    height: DEFAULT_ROW_HEIGHT * VISIBLE_ROWS,
     alignItems: 'center',
     justifyContent: 'center',
   },
   colonText: {
     fontFamily: FONT_FAMILIES.title,
     fontSize: 25,
-    height: ROW_HEIGHT,
-    lineHeight: ROW_HEIGHT,
+    height: DEFAULT_ROW_HEIGHT,
+    lineHeight: DEFAULT_ROW_HEIGHT,
     includeFontPadding: false,
     textAlign: 'center',
     textAlignVertical: 'center',
@@ -619,21 +657,21 @@ const styles = StyleSheet.create({
   },
   rowSlot: {
     width: '100%',
-    height: ROW_HEIGHT,
+    height: DEFAULT_ROW_HEIGHT,
     alignItems: 'center',
     justifyContent: 'center',
   },
   rowAnimatedWrap: {
     width: '100%',
-    height: ROW_HEIGHT,
+    height: DEFAULT_ROW_HEIGHT,
     alignItems: 'center',
     justifyContent: 'center',
   },
   rowTextBase: {
     fontFamily: FONT_FAMILIES.title,
     fontSize: 25,
-    height: ROW_HEIGHT,
-    lineHeight: ROW_HEIGHT,
+    height: DEFAULT_ROW_HEIGHT,
+    lineHeight: DEFAULT_ROW_HEIGHT,
     includeFontPadding: false,
     textAlign: 'center',
     textAlignVertical: 'center',

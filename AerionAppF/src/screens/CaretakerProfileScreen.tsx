@@ -1,5 +1,5 @@
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
-import {Lock} from 'lucide-react-native';
+import {CheckCircle2, Lock} from 'lucide-react-native';
 import React, {useRef, useState} from 'react';
 import {
   KeyboardAvoidingView,
@@ -14,23 +14,24 @@ import Animated from 'react-native-reanimated';
 import {AmbientCanvasBackground} from '../components/AmbientCanvasBackground';
 import {AmbientSurface} from '../components/AmbientSurface';
 import {FormInput} from '../components/FormInput';
+import {PopBadge} from '../components/MotionPrimitives';
 import {
   NameFieldsGroup,
   type NameFieldsErrorMap,
 } from '../components/NameFieldsGroup';
 import {PrimaryButton} from '../components/PrimaryButton';
+import {ScreenTransitionEntry} from '../components/ReusableSplashScreen';
 import {StackHeader, useHeaderMetrics} from '../components/ScreenHeaderBar';
-import {
-  ScreenTransitionStage,
-  useScreenTransition,
-} from '../components/TransitionStage';
 import {useApp} from '../context/AppContext';
+import {useAdaptiveKeyboardPadding} from '../hooks/useKeyboardInset';
 import type {RootStackParamList} from '../navigation/types';
 import {
   COLORS,
   RADII,
   SPACING,
   TYPOGRAPHY,
+  bannerEnter,
+  bannerExit,
   staggeredEntry,
 } from '../theme/theme';
 import {resolveStructuredName} from '../utils/validation';
@@ -40,10 +41,9 @@ type Props = NativeStackScreenProps<RootStackParamList, 'CaretakerProfile'>;
 export function CaretakerProfileScreen({navigation}: Props) {
   const {session, updateCaretakerName} = useApp();
   const {contentTopPadding} = useHeaderMetrics();
+  const {contentBottomPadding, onKeyboardContainerLayout} =
+    useAdaptiveKeyboardPadding(SPACING.xxxl);
   const scrollViewRef = useRef<ScrollView>(null);
-  const {stageStyle, isTransitioning, triggerExitThen} = useScreenTransition({
-    scrollRef: scrollViewRef,
-  });
   const caretaker = session?.caretaker;
 
   const initialName = resolveStructuredName(caretaker);
@@ -94,17 +94,19 @@ export function CaretakerProfileScreen({navigation}: Props) {
       />
       <AmbientCanvasBackground />
 
-      <ScreenTransitionStage
-        stageStyle={stageStyle}
-        isTransitioning={isTransitioning}>
+      <ScreenTransitionEntry duration={280} translateYStart={6} scaleStart={0.992}>
         <KeyboardAvoidingView
           style={styles.flex}
+          onLayout={onKeyboardContainerLayout}
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <ScrollView
             ref={scrollViewRef}
             contentContainerStyle={[
               styles.scrollContent,
-              {paddingTop: contentTopPadding},
+              {
+                paddingTop: contentTopPadding,
+                paddingBottom: contentBottomPadding,
+              },
             ]}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}>
@@ -179,11 +181,16 @@ export function CaretakerProfileScreen({navigation}: Props) {
           </Animated.View>
 
           {savedBanner ? (
-            <View
+            <Animated.View
+              entering={bannerEnter}
+              exiting={bannerExit}
               style={styles.successBanner}
               testID="caretaker-profile-saved-banner">
+              <PopBadge activeKey={savedBanner}>
+                <CheckCircle2 size={16} color={COLORS.black} />
+              </PopBadge>
               <Text style={styles.successText}>Name updated successfully.</Text>
-            </View>
+            </Animated.View>
           ) : null}
 
           <Animated.View entering={staggeredEntry(2)}>
@@ -197,13 +204,13 @@ export function CaretakerProfileScreen({navigation}: Props) {
             />
           </Animated.View>
           </ScrollView>
-        </KeyboardAvoidingView>
+      </KeyboardAvoidingView>
 
-        <StackHeader
-          title="Your Profile"
-          onBack={() => triggerExitThen(() => navigation.goBack())}
-        />
-      </ScreenTransitionStage>
+      <StackHeader
+        title="Your Profile"
+        onBack={() => navigation.goBack()}
+      />
+      </ScreenTransitionEntry>
     </View>
   );
 }
@@ -234,6 +241,9 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
   },
   successBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
     backgroundColor: COLORS.tonalBlue,
     borderRadius: RADII.lg,
     padding: SPACING.md,

@@ -6,34 +6,36 @@ import {AmbientCanvasBackground} from '../components/AmbientCanvasBackground';
 import {AppLogo} from '../components/AppLogo';
 import {BrandWordmark} from '../components/BrandWordmark';
 import {GoogleContinueButton} from '../components/GoogleContinueButton';
-import {PrimaryButton} from '../components/PrimaryButton';
-import {StackHeader, useHeaderMetrics} from '../components/ScreenHeaderBar';
 import {
-  ScreenTransitionStage,
-  useScreenTransition,
-} from '../components/TransitionStage';
+  HeroFloatDepth,
+  ValidationShakeView,
+} from '../components/MotionPrimitives';
+import {PrimaryButton} from '../components/PrimaryButton';
+import {ScreenTransitionEntry} from '../components/ReusableSplashScreen';
+import {StackHeader, useHeaderMetrics} from '../components/ScreenHeaderBar';
 import {useApp} from '../context/AppContext';
 import type {RootStackParamList} from '../navigation/types';
 import {signInPatientWithGoogle} from '../services/firebase';
-import {COLORS, SPACING, TYPOGRAPHY, smoothFadeIn} from '../theme/theme';
+import {
+  COLORS,
+  SPACING,
+  TYPOGRAPHY,
+  heroReveal,
+  smoothFadeIn,
+  smoothFadeOut,
+  staggeredEntry,
+} from '../theme/theme';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'PatientAuthHub'>;
 
 export function PatientAuthHubScreen({navigation}: Props) {
   const {setSessionAndPatient, verifyLocationBeforeAuth} = useApp();
   const {totalHeight} = useHeaderMetrics();
-  const {stageStyle, isTransitioning, triggerExitThen} = useScreenTransition();
   const [googleLoading, setGoogleLoading] = useState(false);
   const [googleError, setGoogleError] = useState<string | null>(null);
 
-  const navigateWithExit = (target: 'PatientLogin' | 'PatientSignUp') => {
-    triggerExitThen(() => {
-      navigation.navigate(target, {fromTransition: true});
-    });
-  };
-
   const handleGoogleContinue = async () => {
-    if (isTransitioning || googleLoading) {
+    if (googleLoading) {
       return;
     }
     setGoogleError(null);
@@ -49,26 +51,21 @@ export function PatientAuthHubScreen({navigation}: Props) {
       }
       if (outcome.status === 'authenticated') {
         setSessionAndPatient(outcome.session, outcome.patient);
-        triggerExitThen(() => {
-          navigation.reset({
-            index: 0,
-            routes: [
-              {
-                name:
-                  outcome.patient.onboardingCompleted === false
-                    ? 'CompleteProfile'
-                    : 'Home',
-              },
-            ],
-          });
+        navigation.reset({
+          index: 0,
+          routes: [
+            {
+              name:
+                outcome.patient.onboardingCompleted === false
+                  ? 'CompleteProfile'
+                  : 'Home',
+            },
+          ],
         });
         return;
       }
-      triggerExitThen(() => {
-        navigation.navigate('PatientSignUp', {
-          fromTransition: true,
-          googlePrefill: outcome.googlePrefill,
-        });
+      navigation.navigate('PatientSignUp', {
+        googlePrefill: outcome.googlePrefill,
       });
     } catch (err) {
       setGoogleError(
@@ -88,83 +85,81 @@ export function PatientAuthHubScreen({navigation}: Props) {
       />
       <AmbientCanvasBackground />
 
-      <ScreenTransitionStage
-        stageStyle={stageStyle}
-        isTransitioning={isTransitioning}>
+      <ScreenTransitionEntry duration={300} translateYStart={8} scaleStart={0.96}>
         <View style={[styles.container, {paddingTop: totalHeight}]}>
-          <View style={styles.brandSection}>
+        <Animated.View entering={heroReveal(0)} style={styles.brandSection}>
+          <HeroFloatDepth amplitude={3.5} scaleRange={0.02}>
             <AppLogo
               size={104}
               borderWidth={2}
               borderColor={COLORS.primaryAccent}
             />
-            <BrandWordmark
-              size={46}
-              lineHeight={52}
-              strokeWeight={0.9}
-              containerStyle={styles.brandNameWrap}
-            />
-            <Text style={styles.subtitle}>
-              Your calm respiratory companion for inhalers, triggers, and air
-              quality alerts.
-            </Text>
+          </HeroFloatDepth>
+          <BrandWordmark
+            size={46}
+            lineHeight={52}
+            strokeWeight={0.9}
+            containerStyle={styles.brandNameWrap}
+          />
+          <Text style={styles.subtitle}>
+            Your calm respiratory companion for inhalers, triggers, and air
+            quality alerts.
+          </Text>
+        </Animated.View>
+
+        <Animated.View entering={staggeredEntry(1)} style={styles.buttonStack}>
+          <PrimaryButton
+            title="Login"
+            variant="primary"
+            disabled={googleLoading}
+            onPress={() => navigation.navigate('PatientLogin')}
+            testID="patient-hub-login-btn"
+          />
+          <PrimaryButton
+            title="Sign Up"
+            variant="secondary"
+            disabled={googleLoading}
+            onPress={() => navigation.navigate('PatientSignUp')}
+            testID="patient-hub-signup-btn"
+          />
+
+          <View style={styles.orRow}>
+            <View style={styles.orHairline} />
+            <Text style={styles.orText}>or</Text>
+            <View style={styles.orHairline} />
           </View>
 
-          <View style={styles.buttonStack}>
-            <PrimaryButton
-              title="Login"
-              variant="primary"
-              transitionRole="screen"
-              disabled={isTransitioning || googleLoading}
-              onPress={() => navigateWithExit('PatientLogin')}
-              testID="patient-hub-login-btn"
-            />
-            <PrimaryButton
-              title="Sign Up"
-              variant="secondary"
-              transitionRole="screen"
-              disabled={isTransitioning || googleLoading}
-              onPress={() => navigateWithExit('PatientSignUp')}
-              testID="patient-hub-signup-btn"
-            />
+          <GoogleContinueButton
+            loading={googleLoading}
+            onPress={handleGoogleContinue}
+            testID="patient-hub-google-btn"
+          />
 
-            <View style={styles.orRow}>
-              <View style={styles.orHairline} />
-              <Text style={styles.orText}>or</Text>
-              <View style={styles.orHairline} />
-            </View>
-
-            <GoogleContinueButton
-              loading={googleLoading}
-              disabled={isTransitioning}
-              onPress={handleGoogleContinue}
-              testID="patient-hub-google-btn"
-            />
-
-            {googleError ? (
+          {googleError ? (
+            <ValidationShakeView triggerKey={googleError}>
               <Animated.Text
                 entering={smoothFadeIn}
+                exiting={smoothFadeOut}
                 style={styles.errorText}
                 testID="patient-hub-google-error">
                 {googleError}
               </Animated.Text>
-            ) : null}
-          </View>
+            </ValidationShakeView>
+          ) : null}
+        </Animated.View>
         </View>
 
-        <StackHeader
-          title="Patient Login"
-          onBack={() =>
-            triggerExitThen(() => {
-              if (navigation.canGoBack()) {
-                navigation.goBack();
-              } else {
-                navigation.replace('SplashRole', {skipAnimation: true});
-              }
-            })
+      <StackHeader
+        title="Patient Login"
+        onBack={() => {
+          if (navigation.canGoBack()) {
+            navigation.goBack();
+          } else {
+            navigation.replace('SplashRole', {skipAnimation: true});
           }
-        />
-      </ScreenTransitionStage>
+        }}
+      />
+      </ScreenTransitionEntry>
     </View>
   );
 }

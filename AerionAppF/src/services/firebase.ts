@@ -1091,7 +1091,7 @@ export async function loginCaretaker(
 
         if (!matchedPatient || !matchedCaretaker) {
           throw new Error(
-            'Phone number, email, or Patient Link Code does not match any caretaker record.',
+            'Phone number, email, or Patient Link Code does not match any caregiver record.',
           );
         }
 
@@ -1160,7 +1160,7 @@ export async function loginCaretaker(
   }
 
   throw new Error(
-    'Phone number, email, or Patient Link Code does not match any caretaker record.',
+    'Phone number, email, or Patient Link Code does not match any caregiver record.',
   );
 }
 
@@ -1564,7 +1564,7 @@ export async function saveCaretakers(
 ): Promise<PatientProfile> {
   if (caretakers.length < MIN_CARETAKERS || caretakers.length > MAX_CARETAKERS) {
     throw new Error(
-      `Caretakers must contain between ${MIN_CARETAKERS} and ${MAX_CARETAKERS} entries.`,
+      `Caregivers must contain between ${MIN_CARETAKERS} and ${MAX_CARETAKERS} entries.`,
     );
   }
   const validationError = validateCaretakersList(caretakers);
@@ -1721,7 +1721,7 @@ export async function updateCaretakerOwnName(
   });
 
   if (!updatedCaretaker) {
-    throw new Error('Caretaker record not found.');
+    throw new Error('Caregiver record not found.');
   }
 
   const updatedPatient = await updatePatientProfile(authUid, {

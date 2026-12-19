@@ -19,3 +19,22 @@ buildscript {
 }
 
 apply plugin: "com.facebook.react.rootproject"
+
+// Keep CMake/Ninja staging outside deep OneDrive paths so Windows stays well below MAX_PATH (260 chars).
+subprojects { subproj ->
+    ["com.android.application", "com.android.library"].each { pluginId ->
+        subproj.plugins.withId(pluginId) {
+            def components = subproj.extensions.findByName("androidComponents")
+            if (components != null) {
+                components.finalizeDsl { ext ->
+                    def cmakeExt = ext.externalNativeBuild?.cmake
+                    if (cmakeExt != null && cmakeExt.path != null) {
+                        def cxxBase = System.getenv("LOCALAPPDATA") ?: System.getProperty("java.io.tmpdir")
+                        def safeName = subproj.name.replaceAll('[^a-zA-Z0-9_-]', '_')
+                        cmakeExt.buildStagingDirectory = new File(cxxBase, "AerionCxx/${safeName}")
+                    }
+                }
+            }
+        }
+    }
+}

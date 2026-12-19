@@ -14,6 +14,7 @@ import {AnimatedPressable} from './AnimatedPressable';
 import {AppLogo} from './AppLogo';
 import {BrandWordmark} from './BrandWordmark';
 import {NativeBackdropBlur} from './NativeBackdropBlur';
+import {useScreenExit} from './ReusableSplashScreen';
 
 const HEADER_CONTENT_HEIGHT = 66;
 const HEADER_BOTTOM_RADIUS = 28;
@@ -92,14 +93,17 @@ export interface StackHeaderProps {
 }
 
 export function StackHeader({title, onBack, rightElement}: StackHeaderProps) {
+  const {dismissWithCollapse} = useScreenExit();
   return (
     <GlassHeaderShell>
       <View style={styles.stackRow}>
         <View style={styles.leftSlot}>
           {onBack ? (
             <AnimatedPressable
-              onPress={onBack}
-              transitionRole="screen"
+              captureOrigin={false}
+              onPress={() => dismissWithCollapse(onBack)}
+              scaleTo={0.9}
+              hoverScaleTo={1.06}
               style={styles.glassCircleButton}
               hitSlop={{top: 10, bottom: 10, left: 10, right: 10}}
               accessibilityRole="button"
@@ -123,21 +127,19 @@ export function StackHeader({title, onBack, rightElement}: StackHeaderProps) {
 export interface DashboardTopBarProps {
   onMenuPress: () => void;
   onBrandPress?: () => void;
-  brandNavigatesScreen?: boolean;
 }
 
 export function DashboardTopBar({
   onMenuPress,
   onBrandPress,
-  brandNavigatesScreen = false,
 }: DashboardTopBarProps) {
   return (
     <GlassHeaderShell>
       <View style={styles.dashboardRow}>
         <AnimatedPressable
+          captureOrigin={false}
           disabled={!onBrandPress}
           onPress={onBrandPress}
-          transitionRole={brandNavigatesScreen && onBrandPress ? 'screen' : 'none'}
           hitSlop={{top: 8, bottom: 8, left: 6, right: 8}}
           style={styles.brandInlineRow}
           accessibilityRole={onBrandPress ? 'button' : undefined}
@@ -157,8 +159,10 @@ export function DashboardTopBar({
         </AnimatedPressable>
 
         <AnimatedPressable
+          captureOrigin={false}
           onPress={onMenuPress}
-          transitionRole="popup"
+          scaleTo={0.9}
+          hoverScaleTo={1.06}
           style={styles.glassCircleButton}
           hitSlop={{top: 10, bottom: 10, left: 10, right: 10}}
           accessibilityRole="button"

@@ -6,8 +6,9 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
-import {COLORS, RADII, SPACING, TYPOGRAPHY} from '../theme/theme';
-import {AnimatedPressable, type PressTransitionRole} from './AnimatedPressable';
+import Animated from 'react-native-reanimated';
+import {COLORS, RADII, SPACING, TYPOGRAPHY, smoothFadeIn} from '../theme/theme';
+import {AnimatedPressable} from './AnimatedPressable';
 
 export type ButtonVariant =
   | 'primary'
@@ -22,8 +23,8 @@ export interface PrimaryButtonProps {
   variant?: ButtonVariant;
   loading?: boolean;
   disabled?: boolean;
+  compact?: boolean;
   preventDoubleTap?: boolean;
-  transitionRole?: PressTransitionRole;
   style?: StyleProp<ViewStyle>;
   testID?: string;
 }
@@ -34,8 +35,8 @@ export function PrimaryButton({
   variant = 'primary',
   loading = false,
   disabled = false,
+  compact = false,
   preventDoubleTap = true,
-  transitionRole = 'none',
   style,
   testID,
 }: PrimaryButtonProps) {
@@ -61,10 +62,10 @@ export function PrimaryButton({
       testID={testID}
       disabled={isDisabled}
       preventDoubleTap={preventDoubleTap}
-      transitionRole={transitionRole}
       onPress={onPress}
       style={[
         styles.base,
+        compact && styles.baseCompact,
         containerVariantStyle,
         isDisabled && styles.disabled,
         style,
@@ -72,7 +73,9 @@ export function PrimaryButton({
       accessibilityRole="button"
       accessibilityLabel={title}>
       {loading ? (
-        <ActivityIndicator size="small" color={textColor} />
+        <Animated.View entering={smoothFadeIn}>
+          <ActivityIndicator size="small" color={textColor} />
+        </Animated.View>
       ) : (
         <Text
           style={[
@@ -94,6 +97,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: SPACING.xl,
     paddingVertical: SPACING.md,
+  },
+  baseCompact: {
+    minHeight: 46,
+    paddingVertical: SPACING.sm + 2,
   },
   primaryContainer: {
     backgroundColor: COLORS.primaryAccent,

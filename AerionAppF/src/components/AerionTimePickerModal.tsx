@@ -65,7 +65,6 @@ export function AerionTimePickerModal({
           <Text style={styles.title}>{title}</Text>
           <AnimatedPressable
             onPress={onClose}
-            transitionRole="popup"
             style={styles.closeBtn}
             hitSlop={{top: 8, bottom: 8, left: 8, right: 8}}
             accessibilityRole="button"
@@ -85,14 +84,12 @@ export function AerionTimePickerModal({
           <PrimaryButton
             title="Cancel"
             variant="secondary"
-            transitionRole="popup"
             onPress={onClose}
             style={styles.footerBtn}
           />
           <PrimaryButton
             title="Set Time"
             variant="primary"
-            transitionRole="popup"
             onPress={handleConfirm}
             style={styles.footerBtn}
             testID="time-picker-confirm-btn"

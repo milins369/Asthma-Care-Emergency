@@ -78,6 +78,12 @@ android {
     compileSdk rootProject.ext.compileSdkVersion
 
     namespace "com.aerion"
+    externalNativeBuild {
+        cmake {
+            def cxxBase = System.getenv("LOCALAPPDATA") ?: System.getProperty("java.io.tmpdir")
+            buildStagingDirectory = new File(cxxBase, "AerionCxx/app")
+        }
+    }
     defaultConfig {
         applicationId "com.aerion"
         minSdkVersion rootProject.ext.minSdkVersion

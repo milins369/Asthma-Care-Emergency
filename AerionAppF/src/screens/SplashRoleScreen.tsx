@@ -1,22 +1,26 @@
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import React, {useEffect, useState} from 'react';
 import {SafeAreaView, StatusBar, StyleSheet, View} from 'react-native';
+import Animated from 'react-native-reanimated';
 import appConfig from '../../app.json';
 import {AmbientCanvasBackground} from '../components/AmbientCanvasBackground';
 import {AppLogo} from '../components/AppLogo';
 import {BrandWordmark} from '../components/BrandWordmark';
+import {HeroFloatDepth} from '../components/MotionPrimitives';
 import {PrimaryButton} from '../components/PrimaryButton';
 import {
   ReusableSplashScreen,
   ScreenTransitionEntry,
 } from '../components/ReusableSplashScreen';
-import {
-  ScreenTransitionStage,
-  useScreenTransition,
-} from '../components/TransitionStage';
 import {useApp} from '../context/AppContext';
 import type {RootStackParamList} from '../navigation/types';
-import {COLORS, RADII, SPLASH_MOTION, SPACING} from '../theme/theme';
+import {
+  COLORS,
+  RADII,
+  SPLASH_MOTION,
+  SPACING,
+  staggeredEntry,
+} from '../theme/theme';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'SplashRole'>;
 
@@ -27,9 +31,6 @@ export function SplashRoleScreen({navigation, route}: Props) {
   const {isReady, session, patient, locationPermission} = useApp();
 
   const [splashDone, setSplashDone] = useState(skipAnimation);
-  const {stageStyle, isTransitioning, triggerExitThen} = useScreenTransition({
-    skipInitialEntry: !skipAnimation,
-  });
 
   // Redirect signed-in users immediately after splash exit completes (only when location is granted)
   useEffect(() => {
@@ -46,8 +47,8 @@ export function SplashRoleScreen({navigation, route}: Props) {
         session.role === 'caretaker'
           ? 'CaretakerHome'
           : patient.onboardingCompleted === false
-            ? 'CompleteProfile'
-            : 'Home';
+          ? 'CompleteProfile'
+          : 'Home';
       navigation.reset({
         index: 0,
         routes: [{name: target, params: {fromSplash: true}}],
@@ -63,83 +64,104 @@ export function SplashRoleScreen({navigation, route}: Props) {
     navigation,
   ]);
 
-  const navigateWithExit = (target: 'PatientAuthHub' | 'CaretakerLogin') => {
-    triggerExitThen(() => {
-      navigation.navigate(target, {fromTransition: true});
-    });
-  };
-
   if (!splashDone) {
     return (
-      <ReusableSplashScreen
-        logo={LOGO_ASSET}
-        title={appConfig.displayName || appConfig.name}
-        colors={{
-          background: COLORS.white,
-          primary: COLORS.primaryAccent,
-          text: COLORS.black,
-          mutedText: COLORS.textSecondary,
-        }}
-        holdDuration={SPLASH_MOTION.holdUntilMs}
-        onFinish={() => setSplashDone(true)}
-        testID="splash-brand-unit"
-      />
+      <View style={styles.root}>
+        <AmbientCanvasBackground />
+        <ReusableSplashScreen
+          logo={LOGO_ASSET}
+          title={appConfig.displayName || appConfig.name}
+          colors={{
+            background: COLORS.white,
+            primary: COLORS.primaryAccent,
+            text: COLORS.black,
+            mutedText: COLORS.textSecondary,
+          }}
+          logoSize={108}
+          transparentBackground
+          exitOpacityTo={0.94}
+          exitTranslateYTo={-56}
+          holdDuration={SPLASH_MOTION.holdUntilMs}
+          onFinish={() => setSplashDone(true)}
+          testID="splash-brand-unit"
+        />
+      </View>
     );
+  }
+
+  // Prevent flashing login buttons while a signed-in user auto-transitions after splash
+  if (
+    !skipAnimation &&
+    isReady &&
+    locationPermission === 'granted' &&
+    session &&
+    patient
+  ) {
+    return <View style={styles.root} />;
   }
 
   return (
     <View style={styles.root}>
-      <StatusBar barStyle="dark-content" backgroundColor={COLORS.white} />
+      <StatusBar
+        translucent
+        backgroundColor="transparent"
+        barStyle="dark-content"
+      />
       <AmbientCanvasBackground />
 
       <SafeAreaView style={styles.safeArea}>
-        <ScreenTransitionStage
-          stageStyle={stageStyle}
-          isTransitioning={isTransitioning}
-          style={styles.content}>
+        <View style={styles.content}>
           <ScreenTransitionEntry
             skip={skipAnimation}
+            originTransform={false}
+            initialOpacity={skipAnimation ? 1 : 0.94}
+            translateYStart={skipAnimation ? 0 : 28}
+            scaleStart={1}
+            duration={SPLASH_MOTION.mainEntryDurationMs}
             style={styles.entryCenter}
             testID="splash-main-entry">
             <View style={styles.brandAnchor} testID="splash-brand-unit">
-              <AppLogo
-                size={108}
-                borderWidth={2}
-                borderColor={COLORS.primaryAccent}
-                backgroundColor={COLORS.black}
-              />
+              <HeroFloatDepth amplitude={4} scaleRange={0.025}>
+                <AppLogo
+                  size={108}
+                  borderWidth={2}
+                  borderColor={COLORS.primaryAccent}
+                  backgroundColor={COLORS.black}
+                />
+              </HeroFloatDepth>
               <BrandWordmark
-                size={50}
-                lineHeight={56}
+                size={48}
+                lineHeight={54}
                 strokeWeight={0.95}
                 containerStyle={styles.brandTitleWrap}
                 testID="splash-brand-title"
               />
-              <View style={styles.accentBar} />
+              <Animated.View
+                entering={skipAnimation ? undefined : staggeredEntry(0)}
+                style={styles.accentBar}
+              />
             </View>
 
-            <View style={styles.actionsContainer}>
+            <Animated.View
+              entering={skipAnimation ? undefined : staggeredEntry(1)}
+              style={styles.actionsContainer}>
               <PrimaryButton
                 title="Patient Login"
                 variant="primary"
-                transitionRole="screen"
-                disabled={isTransitioning}
-                onPress={() => navigateWithExit('PatientAuthHub')}
+                onPress={() => navigation.navigate('PatientAuthHub')}
                 style={styles.actionButton}
                 testID="role-patient-login"
               />
               <PrimaryButton
-                title="Caretaker Login"
+                title="Caregiver Login"
                 variant="dark"
-                transitionRole="screen"
-                disabled={isTransitioning}
-                onPress={() => navigateWithExit('CaretakerLogin')}
+                onPress={() => navigation.navigate('CaretakerLogin')}
                 style={styles.actionButton}
                 testID="role-caretaker-login"
               />
-            </View>
+            </Animated.View>
           </ScreenTransitionEntry>
-        </ScreenTransitionStage>
+        </View>
       </SafeAreaView>
     </View>
   );

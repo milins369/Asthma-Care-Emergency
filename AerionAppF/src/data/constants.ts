@@ -41,20 +41,33 @@ export const DEMO_DEFAULT_LOCATION: LocationData = {
 
 export const DEMO_PATIENT_UID = '123456';
 
-export const CREATOR_PROFILES = [
+export interface CreatorProfile {
+  name: string;
+  role: string;
+  linkedinUrl: string;
+  linkedinDisplay: string;
+  githubUrl: string;
+  githubDisplay: string;
+}
+
+export const CREATOR_PROFILES: readonly CreatorProfile[] = [
   {
     name: 'Nevil Patel',
     role: 'Co-Creator & Engineering',
-    linkedinUrl: 'https://www.linkedin.com/in/nevil-patel',
-    githubUrl: 'https://github.com/nevilpatel',
+    linkedinUrl: 'https://www.linkedin.com/in/nevilpatel90',
+    linkedinDisplay: 'www.linkedin.com/in/nevilpatel90',
+    githubUrl: 'https://github.com/NevilPatel-31',
+    githubDisplay: 'https://github.com/NevilPatel-31',
   },
   {
     name: 'Milin Shah',
     role: 'Co-Creator & Engineering',
-    linkedinUrl: 'https://www.linkedin.com/in/milin-shah',
-    githubUrl: 'https://github.com/milinshah',
+    linkedinUrl: 'https://www.linkedin.com/in/milin-shahh',
+    linkedinDisplay: 'https://www.linkedin.com/in/milin-shahh',
+    githubUrl: 'https://github.com/milins369',
+    githubDisplay: 'https://github.com/milins369',
   },
-] as const;
+];
 
 export const MIN_CARETAKERS = 0;
 export const MAX_CARETAKERS = 4;

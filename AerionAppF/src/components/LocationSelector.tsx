@@ -1,201 +1,543 @@
-import {ChevronDown, MapPin, X} from 'lucide-react-native';
-import React, {useMemo, useState} from 'react';
+import React, {useEffect, useMemo, useState} from 'react';
 import {
+  ActivityIndicator,
   FlatList,
   StyleSheet,
   Text,
   TextInput,
-  TouchableOpacity,
   View,
 } from 'react-native';
+import {Check, ChevronDown, MapPin, Search, X} from 'lucide-react-native';
 import {
+  getCanonicalCountryName,
   getCitiesForState,
+  getCountryCode,
   getCountries,
   getStatesForCountry,
 } from '../data/locations';
-import {COLORS, RADII, SHADOWS, SPACING, TYPOGRAPHY} from '../theme/theme';
+import {
+  fetchStationsForState,
+  type AqiStationOption,
+} from '../services/aqiService';
+import {COLORS, FONTS, RADII, SHADOWS, TYPOGRAPHY} from '../theme/theme';
 import type {LocationData} from '../types/models';
 import {AnimatedPressable} from './AnimatedPressable';
 import {AnimatedPopupModal} from './TransitionModal';
 
 type PickerField = 'country' | 'state' | 'city';
 
+interface OptionItem {
+  key: string;
+  label: string;
+  stationId?: string;
+  aqi?: number | null;
+}
+
 export interface LocationSelectorProps {
   value: LocationData;
   onChange: (next: LocationData) => void;
-  titlePrefix?: string;
   compact?: boolean;
+  /** When false (e.g., Profile & Onboarding), lists plain city names without live AQI station entries/badges. */
+  includeAqiStations?: boolean;
 }
 
-/**
- * Borderless tonal pill dropdown selectors for Country, State, and City.
- */
+function getAqiPillPalette(aqi: number): {bg: string; text: string} {
+  if (aqi <= 50) {
+    return {bg: '#E8F5E9', text: '#1B5E20'};
+  }
+  if (aqi <= 100) {
+    return {bg: '#FFF8E1', text: '#795548'};
+  }
+  if (aqi <= 150) {
+    return {bg: '#FFF3E0', text: '#E65100'};
+  }
+  return {bg: '#FFEBEE', text: '#B71C1C'};
+}
+
 export function LocationSelector({
   value,
   onChange,
   compact = false,
+  includeAqiStations = true,
 }: LocationSelectorProps) {
   const [activeField, setActiveField] = useState<PickerField | null>(null);
-  const [customEntry, setCustomEntry] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
 
-  const options = useMemo(() => {
-    if (activeField === 'country') {
-      return getCountries();
-    }
-    if (activeField === 'state') {
-      return getStatesForCountry(value.country);
-    }
-    if (activeField === 'city') {
-      return getCitiesForState(value.country, value.state);
-    }
-    return [];
-  }, [activeField, value.country, value.state]);
+  const [stateStations, setStateStations] = useState<AqiStationOption[]>([]);
+  const [stateCities, setStateCities] = useState<string[]>([]);
+  const [loadingStations, setLoadingStations] = useState(false);
+  const [stationsNearbyFallback, setStationsNearbyFallback] = useState(false);
+  const [stationsError, setStationsError] = useState<string | null>(null);
 
-  const handleSelect = (selected: string) => {
-    if (!activeField) {
+  const canonicalCountry = useMemo(
+    () => getCanonicalCountryName(value.country, value.countryCode),
+    [value.country, value.countryCode],
+  );
+
+  useEffect(() => {
+    setStateStations([]);
+    setStateCities([]);
+    setStationsNearbyFallback(false);
+    setStationsError(null);
+  }, [canonicalCountry, value.state]);
+
+  // Fetch area-wise AQI monitoring stations only when City / Area picker is opened (and enabled)
+  useEffect(() => {
+    if (!includeAqiStations || activeField !== 'city') {
+      setLoadingStations(false);
       return;
     }
-    if (activeField === 'country') {
-      const nextStates = getStatesForCountry(selected);
-      const nextState = nextStates[0] ?? '';
-      const nextCities = nextState
-        ? getCitiesForState(selected, nextState)
-        : [];
-      const nextCity = nextCities[0] ?? '';
-      onChange({country: selected, state: nextState, city: nextCity});
-    } else if (activeField === 'state') {
-      const nextCities = getCitiesForState(value.country, selected);
-      const nextCity = nextCities[0] ?? '';
-      onChange({...value, state: selected, city: nextCity});
-    } else {
-      onChange({...value, city: selected});
+    const cleanCountry = canonicalCountry.trim();
+    const cleanState = value.state.trim();
+    if (!cleanCountry || !cleanState) {
+      setStateStations([]);
+      setStateCities([]);
+      setStationsNearbyFallback(false);
+      setStationsError(null);
+      setLoadingStations(false);
+      return;
     }
-    setCustomEntry('');
+
+    let cancelled = false;
+    setLoadingStations(true);
+    setStationsError(null);
+
+    fetchStationsForState(cleanCountry, cleanState)
+      .then(result => {
+        if (cancelled) {
+          return;
+        }
+        setStateStations(result.nearbyFallback ? [] : result.stations);
+        setStateCities(result.cities);
+        setStationsNearbyFallback(false);
+      })
+      .catch(err => {
+        if (cancelled) {
+          return;
+        }
+        setStateStations([]);
+        setStateCities([]);
+        setStationsNearbyFallback(false);
+        setStationsError(
+          err instanceof Error
+            ? err.message
+            : 'Unable to fetch AQI monitoring areas right now.',
+        );
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setLoadingStations(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [activeField, canonicalCountry, includeAqiStations, value.state]);
+
+  const rawOptions = useMemo<OptionItem[]>(() => {
+    if (activeField === 'country') {
+      return getCountries().map(name => ({
+        key: `country:${name}`,
+        label: name,
+      }));
+    }
+    if (activeField === 'state') {
+      return getStatesForCountry(canonicalCountry).map(name => ({
+        key: `state:${name}`,
+        label: name,
+      }));
+    }
+    if (activeField === 'city') {
+      const stationItems: OptionItem[] = includeAqiStations
+        ? stateStations.map(station => ({
+            key: `station:${station.stationId}`,
+            label: station.name,
+            stationId: station.stationId,
+            aqi: station.aqi,
+          }))
+        : [];
+      const stationLabelSet = new Set(
+        stationItems.map(item => item.label.trim().toLowerCase()),
+      );
+
+      const offlineCities = getCitiesForState(canonicalCountry, value.state);
+      const mergedCities = includeAqiStations ? stateCities : [];
+      const cityNamesSource =
+        offlineCities.length > 0 || mergedCities.length > 0
+          ? [...offlineCities, ...mergedCities]
+          : [];
+      const cityItems: OptionItem[] = [];
+      const seenCityLabels = new Set<string>();
+      for (const name of cityNamesSource) {
+        const key = name.trim().toLowerCase();
+        if (!key || stationLabelSet.has(key) || seenCityLabels.has(key)) {
+          continue;
+        }
+        seenCityLabels.add(key);
+        cityItems.push({
+          key: `city:${key}`,
+          label: name,
+        });
+      }
+      cityItems.sort((a, b) =>
+        a.label.localeCompare(b.label, undefined, {sensitivity: 'base'}),
+      );
+
+      // If stations are fallback neighbors from adjacent states (e.g. Goa), show state's own cities first
+      return stationsNearbyFallback
+        ? [...cityItems, ...stationItems]
+        : [...stationItems, ...cityItems];
+    }
+    return [];
+  }, [
+    activeField,
+    canonicalCountry,
+    includeAqiStations,
+    stateCities,
+    stateStations,
+    stationsNearbyFallback,
+    value.state,
+  ]);
+
+  const filteredOptions = useMemo<OptionItem[]>(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) {
+      return rawOptions;
+    }
+    return rawOptions.filter(item => item.label.toLowerCase().includes(q));
+  }, [rawOptions, searchQuery]);
+
+  const openPicker = (field: PickerField) => {
+    setSearchQuery('');
+    setActiveField(field);
+  };
+
+  const closeModal = () => {
     setActiveField(null);
+    setSearchQuery('');
+  };
+
+  const handleSelectOption = (item: OptionItem) => {
+    if (activeField === 'country') {
+      const nextStates = getStatesForCountry(item.label);
+      const nextCountryCode = getCountryCode(item.label);
+      const nextState = nextStates[0] ?? '';
+      onChange({
+        country: item.label,
+        state: nextState,
+        city: '',
+        ...(nextCountryCode ? {countryCode: nextCountryCode} : {}),
+      });
+    } else if (activeField === 'state') {
+      const nextCountryCode =
+        value.countryCode || getCountryCode(canonicalCountry);
+      onChange({
+        country: canonicalCountry || value.country,
+        state: item.label,
+        city: '',
+        ...(nextCountryCode ? {countryCode: nextCountryCode} : {}),
+      });
+    } else if (activeField === 'city') {
+      const nextCountryCode =
+        value.countryCode || getCountryCode(canonicalCountry);
+      onChange({
+        country: canonicalCountry || value.country,
+        state: value.state,
+        city: item.label,
+        ...(nextCountryCode ? {countryCode: nextCountryCode} : {}),
+        ...(includeAqiStations && item.stationId
+          ? {stationId: item.stationId}
+          : {}),
+      });
+    }
+    closeModal();
   };
 
   const handleApplyCustom = () => {
-    const trimmed = customEntry.trim();
-    if (!trimmed || !activeField) {
+    const trimmed = searchQuery.trim();
+    if (!trimmed) {
       return;
     }
     if (activeField === 'country') {
-      onChange({country: trimmed, state: '', city: ''});
+      const matched = getCountries().find(
+        c => c.toLowerCase() === trimmed.toLowerCase(),
+      );
+      const chosenCountry = matched ?? trimmed;
+      const nextStates = getStatesForCountry(chosenCountry);
+      const nextCountryCode = getCountryCode(chosenCountry);
+      onChange({
+        country: chosenCountry,
+        state: nextStates[0] ?? '',
+        city: '',
+        ...(nextCountryCode ? {countryCode: nextCountryCode} : {}),
+      });
     } else if (activeField === 'state') {
-      onChange({...value, state: trimmed, city: ''});
-    } else {
-      onChange({...value, city: trimmed});
+      const nextCountryCode =
+        value.countryCode || getCountryCode(canonicalCountry);
+      onChange({
+        country: canonicalCountry || value.country,
+        state: trimmed,
+        city: '',
+        ...(nextCountryCode ? {countryCode: nextCountryCode} : {}),
+      });
+    } else if (activeField === 'city') {
+      const matchedStation = includeAqiStations
+        ? stateStations.find(
+            s => s.name.toLowerCase() === trimmed.toLowerCase(),
+          )
+        : undefined;
+      const nextCountryCode =
+        value.countryCode || getCountryCode(canonicalCountry);
+      onChange({
+        country: canonicalCountry || value.country,
+        state: value.state,
+        city: matchedStation?.name ?? trimmed,
+        ...(nextCountryCode ? {countryCode: nextCountryCode} : {}),
+        ...(includeAqiStations && matchedStation?.stationId
+          ? {stationId: matchedStation.stationId}
+          : {}),
+      });
     }
-    setCustomEntry('');
-    setActiveField(null);
+    closeModal();
   };
 
-  const renderField = (field: PickerField, label: string, current: string) => (
-    <View style={[styles.fieldWrap, compact && styles.fieldWrapCompact]}>
-      <Text style={styles.label}>{label}</Text>
-      <AnimatedPressable
-        onPress={() => {
-          setCustomEntry('');
-          setActiveField(field);
-        }}
-        transitionRole="popup"
-        style={styles.dropdownButton}
-        testID={`location-picker-${field}`}
-        accessibilityRole="button"
-        accessibilityLabel={`Select ${label}`}>
-        <View style={styles.dropdownLeft}>
-          <MapPin size={16} color={COLORS.textMuted} />
+  const getFieldTitle = (field: PickerField): string => {
+    if (field === 'country') {
+      return 'Country';
+    }
+    if (field === 'state') {
+      return 'State / Region';
+    }
+    return includeAqiStations ? 'City / Area' : 'City';
+  };
+
+  const getSelectedValue = (field: PickerField): string => {
+    if (field === 'country') {
+      return canonicalCountry || value.country;
+    }
+    return value[field];
+  };
+
+  const renderField = (field: PickerField) => {
+    const label = getFieldTitle(field);
+    const selectedValue = getSelectedValue(field);
+    const showLoadingInline =
+      includeAqiStations &&
+      field === 'city' &&
+      loadingStations &&
+      Boolean(value.state.trim());
+
+    return (
+      <View
+        key={field}
+        style={[styles.fieldWrap, compact && styles.fieldWrapCompact]}>
+        <Text style={styles.fieldLabel}>{label}</Text>
+        <AnimatedPressable
+          onPress={() => openPicker(field)}
+          style={[
+            styles.selectorButton,
+            compact && styles.selectorButtonCompact,
+          ]}
+          testID={`location-picker-${field}`}>
           <Text
             style={[
-              styles.dropdownValue,
-              !current && styles.dropdownPlaceholder,
+              styles.selectorText,
+              !selectedValue && styles.selectorPlaceholder,
             ]}
             numberOfLines={1}>
-            {current || `Select ${label}`}
+            {selectedValue ||
+              (showLoadingInline ? 'Loading AQI areas...' : `Select ${label}`)}
           </Text>
-        </View>
-        <ChevronDown size={18} color={COLORS.textSecondary} />
-      </AnimatedPressable>
-    </View>
-  );
+          {showLoadingInline ? (
+            <ActivityIndicator size="small" color={COLORS.textSecondary} />
+          ) : (
+            <ChevronDown size={18} color={COLORS.textSecondary} />
+          )}
+        </AnimatedPressable>
+      </View>
+    );
+  };
 
-  const modalTitle =
+  const selectedModalValue = activeField ? getSelectedValue(activeField) : '';
+  const searchPlaceholder =
     activeField === 'country'
-      ? 'Select Country'
+      ? 'Search country...'
       : activeField === 'state'
-        ? 'Select State'
-        : 'Select City';
+      ? 'Search state / region...'
+      : includeAqiStations
+      ? 'Search area / city or enter custom...'
+      : 'Search city or enter custom...';
 
   return (
-    <View>
-      {renderField('country', 'Country', value.country)}
-      {renderField('state', 'State', value.state)}
-      {renderField('city', 'City', value.city)}
+    <View style={styles.container}>
+      {renderField('country')}
+      {renderField('state')}
+      {renderField('city')}
 
       <AnimatedPopupModal
         visible={activeField !== null}
-        onRequestClose={() => setActiveField(null)}
-        onBackdropPress={() => setActiveField(null)}>
+        onRequestClose={closeModal}
+        onBackdropPress={closeModal}
+        contentWrapperStyle={styles.modalCardWrap}>
         <View style={styles.modalCard}>
           <View style={styles.modalHeader}>
-            <Text style={styles.modalTitle}>{modalTitle}</Text>
+            <View style={styles.modalTitleGroup}>
+              <Text style={styles.modalTitle}>
+                Select {activeField ? getFieldTitle(activeField) : ''}
+              </Text>
+              {activeField === 'city' && value.state ? (
+                <Text style={styles.modalSubtitle} numberOfLines={1}>
+                  {value.state}, {canonicalCountry || value.country}
+                </Text>
+              ) : null}
+            </View>
             <AnimatedPressable
-              onPress={() => setActiveField(null)}
-              transitionRole="popup"
-              style={styles.closeIconBtn}
-              hitSlop={{top: 10, bottom: 10, left: 10, right: 10}}
-              accessibilityRole="button"
-              accessibilityLabel="Close selector">
-              <X size={18} color={COLORS.black} />
+              onPress={closeModal}
+              style={styles.closeBtn}
+              hitSlop={{top: 8, bottom: 8, left: 8, right: 8}}
+              testID="location-modal-close">
+              <X size={20} color={COLORS.black} />
             </AnimatedPressable>
           </View>
 
-            <View style={styles.customRow}>
+          <View style={styles.searchRow}>
+            <View style={styles.searchInputWrap}>
+              <Search size={16} color={COLORS.textMuted} />
               <TextInput
-                value={customEntry}
-                onChangeText={setCustomEntry}
-                placeholder={`Type custom ${activeField ?? 'value'}...`}
+                value={searchQuery}
+                onChangeText={setSearchQuery}
+                placeholder={searchPlaceholder}
                 placeholderTextColor={COLORS.textMuted}
-                style={styles.customInput}
+                style={styles.searchInput}
+                autoCorrect={false}
                 returnKeyType="done"
                 onSubmitEditing={handleApplyCustom}
+                testID="location-search-input"
               />
-              {customEntry.trim() ? (
-                <TouchableOpacity
-                  onPress={handleApplyCustom}
-                  style={styles.applyCustomBtn}>
-                  <Text style={styles.applyCustomText}>Use</Text>
-                </TouchableOpacity>
+              {searchQuery.length > 0 ? (
+                <AnimatedPressable
+                  onPress={() => setSearchQuery('')}
+                  hitSlop={{top: 6, bottom: 6, left: 6, right: 6}}>
+                  <X size={15} color={COLORS.textMuted} />
+                </AnimatedPressable>
               ) : null}
             </View>
+            {searchQuery.trim().length > 0 ? (
+              <AnimatedPressable
+                onPress={handleApplyCustom}
+                style={styles.applyBtn}
+                testID="location-apply-custom">
+                <Text style={styles.applyBtnText}>Use</Text>
+              </AnimatedPressable>
+            ) : null}
+          </View>
 
-            <FlatList
-              data={options}
-              keyExtractor={item => item}
-              style={styles.optionList}
-              keyboardShouldPersistTaps="handled"
-              ListEmptyComponent={
-                <Text style={styles.emptyText}>
-                  No preset entries available. Enter a custom name above.
-                </Text>
-              }
-              renderItem={({item}) => {
-                const isSelected =
-                  (activeField === 'country' && item === value.country) ||
-                  (activeField === 'state' && item === value.state) ||
-                  (activeField === 'city' && item === value.city);
-                return (
-                  <TouchableOpacity
-                    onPress={() => handleSelect(item)}
+          {includeAqiStations && activeField === 'city' && loadingStations ? (
+            <View style={styles.infoBanner}>
+              <ActivityIndicator size="small" color={COLORS.black} />
+              <Text style={styles.infoBannerText}>
+                Loading live AQI areas for {value.state}...
+              </Text>
+            </View>
+          ) : null}
+
+          {includeAqiStations &&
+          activeField === 'city' &&
+          !loadingStations &&
+          (stationsNearbyFallback || stateStations.length > 0) ? (
+            <View style={styles.infoBanner}>
+              <MapPin size={14} color={COLORS.black} />
+              <Text style={styles.infoBannerText}>
+                {stationsNearbyFallback
+                  ? `Showing all cities in ${value.state} + nearest live AQI areas`
+                  : `${stateStations.length} live AQI areas + all cities in ${value.state}`}
+              </Text>
+            </View>
+          ) : null}
+
+          {includeAqiStations &&
+          activeField === 'city' &&
+          stationsError &&
+          !loadingStations &&
+          rawOptions.length === 0 ? (
+            <Text style={styles.fallbackNotice}>
+              Live area list unavailable ({stationsError}). Type any city above
+              to apply.
+            </Text>
+          ) : null}
+
+          <FlatList
+            data={filteredOptions}
+            keyExtractor={item => item.key}
+            style={styles.optionsList}
+            keyboardShouldPersistTaps="handled"
+            initialNumToRender={24}
+            maxToRenderPerBatch={32}
+            renderItem={({item}) => {
+              const isSelected =
+                Boolean(selectedModalValue) &&
+                selectedModalValue.toLowerCase() === item.label.toLowerCase() &&
+                (!item.stationId ||
+                  !value.stationId ||
+                  item.stationId === value.stationId);
+              const pillPalette =
+                typeof item.aqi === 'number'
+                  ? getAqiPillPalette(item.aqi)
+                  : null;
+
+              return (
+                <AnimatedPressable
+                  onPress={() => handleSelectOption(item)}
+                  style={[
+                    styles.optionRow,
+                    isSelected && styles.optionRowSelected,
+                  ]}>
+                  <Text
                     style={[
-                      styles.optionItem,
-                      isSelected && styles.optionItemSelected,
-                    ]}>
-                    <Text style={styles.optionText}>{item}</Text>
-                  </TouchableOpacity>
-                );
-              }}
-            />
+                      styles.optionText,
+                      isSelected && styles.optionTextSelected,
+                    ]}
+                    numberOfLines={2}>
+                    {item.label}
+                  </Text>
+                  <View style={styles.optionRight}>
+                    {typeof item.aqi === 'number' && pillPalette ? (
+                      <View
+                        style={[
+                          styles.aqiMiniBadge,
+                          {backgroundColor: pillPalette.bg},
+                        ]}>
+                        <Text
+                          style={[
+                            styles.aqiMiniText,
+                            {color: pillPalette.text},
+                          ]}>
+                          AQI {item.aqi}
+                        </Text>
+                      </View>
+                    ) : activeField === 'city' && item.stationId ? (
+                      <View style={styles.aqiOfflineBadge}>
+                        <Text style={styles.aqiOfflineText}>--</Text>
+                      </View>
+                    ) : null}
+                    {isSelected ? (
+                      <Check size={18} color={COLORS.black} />
+                    ) : null}
+                  </View>
+                </AnimatedPressable>
+              );
+            }}
+            ListEmptyComponent={
+              <Text style={styles.emptyText}>
+                {searchQuery.trim()
+                  ? `No matches found for "${searchQuery.trim()}". Tap "Use" above to apply it directly.`
+                  : activeField === 'city'
+                  ? 'No cities found for this state. Type any city or area above and tap Use.'
+                  : 'No options available. Type a custom value above and tap Use.'}
+              </Text>
+            }
+          />
         </View>
       </AnimatedPopupModal>
     </View>
@@ -203,62 +545,78 @@ export function LocationSelector({
 }
 
 const styles = StyleSheet.create({
+  container: {
+    width: '100%',
+  },
   fieldWrap: {
-    marginBottom: SPACING.md,
+    marginBottom: 14,
   },
   fieldWrapCompact: {
-    marginBottom: SPACING.sm,
+    marginBottom: 10,
   },
-  label: {
-    ...TYPOGRAPHY.label,
+  fieldLabel: {
+    ...TYPOGRAPHY.caption,
+    fontFamily: FONTS.body,
     color: COLORS.textSecondary,
     marginBottom: 6,
-    marginLeft: 4,
   },
-  dropdownButton: {
-    minHeight: 50,
+  selectorButton: {
+    minHeight: 48,
     borderRadius: RADII.md,
     backgroundColor: COLORS.tonalNeutral,
-    paddingHorizontal: SPACING.lg,
+    borderWidth: 1,
+    borderColor: COLORS.hairline,
+    paddingHorizontal: 14,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 10,
   },
-  dropdownLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: SPACING.sm,
-    flex: 1,
-    paddingRight: SPACING.sm,
+  selectorButtonCompact: {
+    minHeight: 44,
+    borderRadius: RADII.sm,
   },
-  dropdownValue: {
+  selectorText: {
     ...TYPOGRAPHY.body,
-    color: COLORS.black,
+    color: COLORS.textPrimary,
     flex: 1,
   },
-  dropdownPlaceholder: {
+  selectorPlaceholder: {
     color: COLORS.textMuted,
   },
+  modalCardWrap: {
+    width: '100%',
+    maxWidth: 440,
+    maxHeight: '80%',
+  },
   modalCard: {
-    backgroundColor: 'rgba(255, 255, 255, 0.94)',
+    backgroundColor: COLORS.white,
+    borderRadius: RADII.lg,
+    padding: 18,
     borderWidth: 1,
-    borderColor: 'rgba(168, 207, 240, 0.45)',
-    borderRadius: RADII.squircle,
-    maxHeight: '72%',
-    padding: SPACING.xl,
+    borderColor: COLORS.hairline,
     ...SHADOWS.elevated,
   },
   modalHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: SPACING.lg,
+    marginBottom: 12,
+    gap: 12,
+  },
+  modalTitleGroup: {
+    flex: 1,
   },
   modalTitle: {
     ...TYPOGRAPHY.sectionTitle,
-    fontSize: 20,
+    color: COLORS.textPrimary,
   },
-  closeIconBtn: {
+  modalSubtitle: {
+    ...TYPOGRAPHY.caption,
+    color: COLORS.textMuted,
+    marginTop: 2,
+  },
+  closeBtn: {
     width: 34,
     height: 34,
     borderRadius: RADII.full,
@@ -266,49 +624,118 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  customRow: {
+  searchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 10,
+  },
+  searchInputWrap: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: COLORS.tonalNeutral,
     borderRadius: RADII.md,
-    paddingHorizontal: SPACING.md,
-    marginBottom: SPACING.md,
+    borderWidth: 1,
+    borderColor: COLORS.hairline,
+    paddingHorizontal: 12,
+    minHeight: 44,
+    gap: 8,
   },
-  customInput: {
-    ...TYPOGRAPHY.body,
+  searchInput: {
     flex: 1,
-    minHeight: 46,
-    color: COLORS.black,
+    ...TYPOGRAPHY.body,
+    color: COLORS.textPrimary,
+    paddingVertical: 8,
   },
-  applyCustomBtn: {
-    backgroundColor: COLORS.primaryAccent,
-    paddingHorizontal: SPACING.md,
-    paddingVertical: 7,
-    borderRadius: RADII.full,
-  },
-  applyCustomText: {
-    ...TYPOGRAPHY.label,
-    color: COLORS.black,
-  },
-  optionList: {
-    flexGrow: 0,
-  },
-  optionItem: {
-    paddingVertical: SPACING.md,
-    paddingHorizontal: SPACING.md,
+  applyBtn: {
+    paddingHorizontal: 16,
+    minHeight: 44,
     borderRadius: RADII.md,
-    marginBottom: 4,
+    backgroundColor: COLORS.primaryAccent,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  optionItemSelected: {
-    backgroundColor: COLORS.tonalBlue,
+  applyBtnText: {
+    ...TYPOGRAPHY.primaryButton,
+    color: COLORS.black,
+  },
+  infoBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: COLORS.softBlueSurface,
+    borderRadius: RADII.sm,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    marginBottom: 8,
+  },
+  infoBannerText: {
+    ...TYPOGRAPHY.caption,
+    color: COLORS.textSecondary,
+    flex: 1,
+  },
+  fallbackNotice: {
+    ...TYPOGRAPHY.caption,
+    color: COLORS.textMuted,
+    marginBottom: 8,
+    paddingHorizontal: 4,
+  },
+  optionsList: {
+    maxHeight: 340,
+  },
+  optionRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 12,
+    paddingHorizontal: 12,
+    borderRadius: RADII.sm,
+    marginBottom: 4,
+    gap: 10,
+  },
+  optionRowSelected: {
+    backgroundColor: COLORS.softBlueSurface,
   },
   optionText: {
     ...TYPOGRAPHY.body,
-    color: COLORS.black,
+    color: COLORS.textPrimary,
+    flex: 1,
+  },
+  optionTextSelected: {
+    fontFamily: FONTS.title,
+  },
+  optionRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  aqiMiniBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: RADII.full,
+  },
+  aqiMiniText: {
+    ...TYPOGRAPHY.caption,
+    fontFamily: FONTS.title,
+    fontSize: 11,
+  },
+  aqiOfflineBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: RADII.full,
+    backgroundColor: COLORS.tonalNeutral,
+  },
+  aqiOfflineText: {
+    ...TYPOGRAPHY.caption,
+    color: COLORS.textMuted,
+    fontSize: 11,
   },
   emptyText: {
-    ...TYPOGRAPHY.caption,
+    ...TYPOGRAPHY.body,
+    color: COLORS.textMuted,
     textAlign: 'center',
-    paddingVertical: SPACING.lg,
+    paddingVertical: 24,
+    paddingHorizontal: 12,
   },
 });

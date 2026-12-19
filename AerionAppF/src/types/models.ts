@@ -10,6 +10,14 @@ export interface LocationData {
   placeId?: string;
   /** Public WAQI monitoring station ID so caretaker views match the patient's exact station */
   stationId?: string;
+  /** Parent city or district name when detected area is a suburb/town (e.g. "Mahesana", "Ahmedabad") */
+  parentCity?: string;
+  /** Fine-grained local town/suburb name used for strict area AQI lookup */
+  localArea?: string;
+  /** Indicates whether live AQI matched the exact area, parent city/district, or nearest station */
+  aqiMatchScope?: AqiMatchScope;
+  /** Human-readable English notice shown when AQI fell back to district or nearest station */
+  aqiMatchNotice?: string;
 }
 
 export interface GeoCoordinates {
@@ -128,6 +136,7 @@ export interface AqiAttribution {
 }
 
 export type AqiFreshnessStatus = 'live' | 'stale' | 'unavailable';
+export type AqiMatchScope = 'exact' | 'district' | 'nearest';
 
 export interface AqiForecastDay {
   day: string;
@@ -150,6 +159,10 @@ export interface AqiReading {
   stationId?: string;
   stationName?: string;
   stationUrl?: string;
+  matchScope?: AqiMatchScope;
+  matchedDistrict?: string;
+  nearestAreaDistanceKm?: number;
+  sourceNotice?: string;
   observedAt?: string;
   observedUnixSec?: number;
   attributions?: AqiAttribution[];
