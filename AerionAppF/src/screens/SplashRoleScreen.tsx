@@ -1,6 +1,7 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import React, {useEffect, useState} from 'react';
-import {SafeAreaView, StatusBar, StyleSheet, View} from 'react-native';
+import {AppState, SafeAreaView, StatusBar, StyleSheet, View} from 'react-native';
 import Animated from 'react-native-reanimated';
 import appConfig from '../../app.json';
 import {AmbientCanvasBackground} from '../components/AmbientCanvasBackground';
@@ -13,6 +14,10 @@ import {
   ScreenTransitionEntry,
 } from '../components/ReusableSplashScreen';
 import {useApp} from '../context/AppContext';
+import {
+  LAST_ACTIVE_STORAGE_KEY,
+  LAST_ROUTE_STORAGE_KEY,
+} from '../navigation/AppNavigator';
 import type {RootStackParamList} from '../navigation/types';
 import {
   COLORS,
@@ -25,64 +30,145 @@ import {
 type Props = NativeStackScreenProps<RootStackParamList, 'SplashRole'>;
 
 const LOGO_ASSET = require('../../assets/logo.png');
+const INTRO_WHITE_LOGO_ASSET = require('../../assets/logo_intro_white.png');
+
+// Process-level cache: never replay full splash intro when returning from RAM/background
+let hasCompletedIntroInProcess = false;
+const RESUME_CACHE_TTL_MS = 30 * 60 * 1000;
 
 export function SplashRoleScreen({navigation, route}: Props) {
-  const skipAnimation = route.params?.skipAnimation ?? false;
+  const skipAnimation =
+    (route.params?.skipAnimation ?? false) || hasCompletedIntroInProcess;
   const {isReady, session, patient, locationPermission} = useApp();
 
   const [splashDone, setSplashDone] = useState(skipAnimation);
+  const [resumeChecked, setResumeChecked] = useState(false);
+  const [cachedRoute, setCachedRoute] = useState<string | null>(null);
 
-  // Redirect signed-in users immediately after splash exit completes (only when location is granted)
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', state => {
+      if (state === 'background' || state === 'inactive') {
+        AsyncStorage.setItem(
+          LAST_ACTIVE_STORAGE_KEY,
+          String(Date.now()),
+        ).catch(() => {});
+      }
+    });
+    return () => sub.remove();
+  }, []);
+
+  useEffect(() => {
+    let mounted = true;
+    (async () => {
+      try {
+        const [lastAtRaw, lastRouteName] = await Promise.all([
+          AsyncStorage.getItem(LAST_ACTIVE_STORAGE_KEY),
+          AsyncStorage.getItem(LAST_ROUTE_STORAGE_KEY),
+        ]);
+        if (!mounted) {
+          return;
+        }
+        const lastAt = Number(lastAtRaw || '0');
+        if (
+          lastRouteName &&
+          Number.isFinite(lastAt) &&
+          Date.now() - lastAt < RESUME_CACHE_TTL_MS
+        ) {
+          setCachedRoute(lastRouteName);
+          if (hasCompletedIntroInProcess || lastAt > 0) {
+            hasCompletedIntroInProcess = true;
+            setSplashDone(true);
+          }
+        }
+      } catch {
+        // Proceed normally
+      } finally {
+        if (mounted) {
+          setResumeChecked(true);
+        }
+      }
+    })();
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  // Redirect signed-in users immediately (restoring last cached route when resuming from RAM)
   useEffect(() => {
     if (
       !splashDone ||
       !isReady ||
-      skipAnimation ||
-      locationPermission !== 'granted'
+      !resumeChecked ||
+      (route.params?.skipAnimation ?? false) ||
+      locationPermission === 'services-disabled'
     ) {
       return;
     }
     if (session && patient) {
-      const target =
+      const validRestoreRoutes = new Set([
+        'Home',
+        'Medications',
+        'Wearable',
+        'Breathwork',
+        'FaqChat',
+        'Profile',
+        'Caretakers',
+        'CheckInhaler',
+        'AboutUs',
+        'CaretakerHome',
+        'CaretakerProfile',
+        'PatientDetail',
+      ]);
+      const fallback =
         session.role === 'caretaker'
           ? 'CaretakerHome'
           : patient.onboardingCompleted === false
           ? 'CompleteProfile'
           : 'Home';
+      const target =
+        cachedRoute &&
+        validRestoreRoutes.has(cachedRoute) &&
+        patient.onboardingCompleted !== false
+          ? (cachedRoute as keyof RootStackParamList)
+          : fallback;
       navigation.reset({
         index: 0,
-        routes: [{name: target, params: {fromSplash: true}}],
+        routes: [{name: target as any, params: {fromSplash: true}}],
       });
     }
   }, [
     splashDone,
     isReady,
+    resumeChecked,
+    cachedRoute,
     session,
     patient,
     locationPermission,
-    skipAnimation,
+    route.params?.skipAnimation,
     navigation,
   ]);
 
   if (!splashDone) {
     return (
-      <View style={styles.root}>
-        <AmbientCanvasBackground />
+      <View style={styles.blackIntroRoot}>
         <ReusableSplashScreen
-          logo={LOGO_ASSET}
+          logo={INTRO_WHITE_LOGO_ASSET}
           title={appConfig.displayName || appConfig.name}
           colors={{
-            background: COLORS.white,
-            primary: COLORS.primaryAccent,
-            text: COLORS.black,
-            mutedText: COLORS.textSecondary,
+            background: '#000000',
+            primary: '#FFFFFF',
+            text: '#FFFFFF',
+            mutedText: 'rgba(255,255,255,0.72)',
           }}
-          logoSize={108}
-          transparentBackground
-          exitOpacityTo={0.94}
-          exitTranslateYTo={-56}
-          holdDuration={SPLASH_MOTION.holdUntilMs}
-          onFinish={() => setSplashDone(true)}
+          logoSize={84}
+          logoRounded={false}
+          exitOpacityTo={0}
+          exitTranslateYTo={0}
+          holdDuration={2400}
+          onFinish={() => {
+            hasCompletedIntroInProcess = true;
+            setSplashDone(true);
+          }}
           testID="splash-brand-unit"
         />
       </View>
@@ -130,9 +216,8 @@ export function SplashRoleScreen({navigation, route}: Props) {
                 />
               </HeroFloatDepth>
               <BrandWordmark
-                size={48}
-                lineHeight={54}
-                strokeWeight={0.95}
+                size={42}
+                lineHeight={49}
                 containerStyle={styles.brandTitleWrap}
                 testID="splash-brand-title"
               />
@@ -171,6 +256,10 @@ const styles = StyleSheet.create({
   root: {
     flex: 1,
     backgroundColor: COLORS.white,
+  },
+  blackIntroRoot: {
+    flex: 1,
+    backgroundColor: '#000000',
   },
   safeArea: {
     flex: 1,

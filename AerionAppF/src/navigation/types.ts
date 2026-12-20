@@ -27,6 +27,8 @@ export type RootStackParamList = {
     title: string;
     subtitle: string;
   };
+  Wearable: undefined;
+  CheckInhaler: undefined;
   Breathwork: undefined;
   FaqChat: undefined;
   Profile: undefined;

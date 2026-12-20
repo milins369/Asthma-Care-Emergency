@@ -4,6 +4,7 @@ import {
   PhoneCall,
   User,
   Users,
+  Wind,
   X,
 } from 'lucide-react-native';
 import React, {useEffect, useRef, useState} from 'react';
@@ -47,6 +48,7 @@ export type DrawerDestination =
   | 'Profile'
   | 'Caretakers'
   | 'AiVoiceCall'
+  | 'CheckInhaler'
   | 'CaretakerProfile'
   | 'PatientDetail'
   | 'AboutUs';
@@ -70,6 +72,7 @@ const PATIENT_MENU_ITEMS: Array<{
   {key: 'Profile', label: 'Your Profile', Icon: User},
   {key: 'Caretakers', label: "Caregiver's Detail", Icon: Users},
   {key: 'AiVoiceCall', label: 'AI Voice Call', Icon: PhoneCall},
+  {key: 'CheckInhaler', label: 'Check your Inhaler', Icon: Wind},
   {key: 'AboutUs', label: 'About Us', Icon: Info},
 ];
 
@@ -225,9 +228,8 @@ export function SideDrawer({
               />
               <BrandWordmark
                 inline
-                size={25}
-                lineHeight={30}
-                strokeWeight={0.65}
+                size={23}
+                lineHeight={28}
                 adjustsFontSizeToFit
                 containerStyle={styles.brandWordmarkWrap}
               />

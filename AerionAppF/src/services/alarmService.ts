@@ -42,6 +42,19 @@ interface NativeAerionAlarmSpec {
   areNotificationsEnabled?: () => Promise<boolean>;
   openPermissionSettings?: (target: 'alarm' | 'notification') => Promise<boolean>;
   consumePendingActions?: () => Promise<string>;
+  consumeAdherenceEvents?: () => Promise<string>;
+}
+
+export interface NativeAdherenceEvent {
+  medicationId: string;
+  medicationName: string;
+  dosageType: string;
+  scheduledTime: string;
+  action: 'taken' | 'missed' | 'snoozed';
+  onTime: boolean;
+  delayMinutes: number;
+  completedAtMs: number;
+  source?: string;
 }
 
 function getNativeAlarmModule(): NativeAerionAlarmSpec | null {
@@ -169,6 +182,25 @@ export async function consumePendingNativeAlarmActions(): Promise<
     return Array.isArray(parsed)
       ? (parsed as NativePendingAlarmAction[])
       : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function consumeNativeAdherenceEvents(): Promise<
+  NativeAdherenceEvent[]
+> {
+  const nativeAlarm = getNativeAlarmModule();
+  if (!nativeAlarm || typeof nativeAlarm.consumeAdherenceEvents !== 'function') {
+    return [];
+  }
+  try {
+    const raw = await nativeAlarm.consumeAdherenceEvents();
+    if (!raw) {
+      return [];
+    }
+    const parsed = JSON.parse(raw) as unknown;
+    return Array.isArray(parsed) ? (parsed as NativeAdherenceEvent[]) : [];
   } catch {
     return [];
   }
@@ -350,7 +382,7 @@ export async function scheduleMedicationAlarm(
   await ensureAlarmChannel();
 
   const repeatMode: MedicationRepeatMode = medication.repeatMode ?? 'daily';
-  const isNotificationMode = medication.reminderType === 'notification';
+  const isNotificationMode = false;
   const timestamp = computeNextAlarmTimestamp(
     medication.time,
     new Date(),
@@ -539,8 +571,7 @@ export async function handleAlarmNotificationEvent(
     await notifee.cancelDisplayedNotification(notificationId);
     await ensureAlarmChannel();
     const snoozedTime = computeSnoozedTime24(5);
-    const isNotificationMode =
-      detail.notification?.data?.reminderType === 'notification';
+    const isNotificationMode = false;
 
     const snoozeTrigger: TimestampTrigger = {
       type: TriggerType.TIMESTAMP,

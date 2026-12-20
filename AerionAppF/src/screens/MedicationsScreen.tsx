@@ -3,6 +3,7 @@ import {
   AlarmClock,
   ArrowLeft,
   BellRing,
+  CheckCircle2,
   Plus,
   Repeat,
   Trash2,
@@ -58,6 +59,12 @@ import {MEDICATION_DOSAGE_TYPES} from '../data/constants';
 import {useKeyboardHeight} from '../hooks/useKeyboardInset';
 import type {RootStackParamList} from '../navigation/types';
 import {
+  logManualDoseTaken,
+  summarizeTodayAdherence,
+  syncPendingAdherenceToBackend,
+  type AdherenceLogEntry,
+} from '../services/adherenceService';
+import {
   checkAlarmPermissions,
   openExactAlarmSettings,
   requestAlarmPermissions,
@@ -101,6 +108,8 @@ export function MedicationsScreen({navigation}: Props) {
   const homeRoute = isCaretaker ? 'CaretakerHome' : 'Home';
   const medications = patient?.medications ?? [];
   const patientFirstName = resolveFirstName(patient) || 'Patient';
+  const patientUid = patient?.patientUid ?? session?.patientUid ?? '';
+  const [adherenceLogs, setAdherenceLogs] = useState<AdherenceLogEntry[]>([]);
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [modalVisible, setModalVisible] = useState(false);
@@ -120,7 +129,7 @@ export function MedicationsScreen({navigation}: Props) {
   const [scheduleError, setScheduleError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const keyboardHeight = useKeyboardHeight(modalVisible);
-  const needsCompactScrollFallback = windowHeight < 560 || keyboardHeight > 0;
+  const needsCompactScrollFallback = true;
   const [permStatus, setPermStatus] = useState<AlarmPermissionStatus | null>(
     null,
   );
@@ -140,17 +149,44 @@ export function MedicationsScreen({navigation}: Props) {
       .then(setPermStatus)
       .catch(() => {});
 
+    syncPendingAdherenceToBackend(patientUid)
+      .then(setAdherenceLogs)
+      .catch(() => {});
+
     const sub = AppState.addEventListener('change', state => {
       if (state === 'active') {
         checkAlarmPermissions()
           .then(setPermStatus)
+          .catch(() => {});
+        syncPendingAdherenceToBackend(patientUid)
+          .then(setAdherenceLogs)
           .catch(() => {});
       }
     });
     return () => {
       sub.remove();
     };
-  }, [isCaretaker]);
+  }, [isCaretaker, patientUid]);
+
+  const adherenceSummary = useMemo(
+    () => summarizeTodayAdherence(adherenceLogs),
+    [adherenceLogs],
+  );
+
+  const handleMarkTakenNow = async (item: MedicationItem) => {
+    try {
+      const updated = await logManualDoseTaken({
+        patientId: patientUid,
+        medicationId: item.id,
+        medicationName: item.name,
+        dosageType: item.dosageType,
+        scheduledTime: item.time,
+      });
+      setAdherenceLogs(updated);
+    } catch {
+      // Non-fatal
+    }
+  };
 
   const latestTimeRef = useRef<Date>(timeDate);
 
@@ -298,12 +334,7 @@ export function MedicationsScreen({navigation}: Props) {
     if (tab === 'Medications') {
       navigation.navigate('Home');
     } else if (tab === 'Tab2') {
-      navigation.navigate('PlaceholderTab', {
-        tabNumber: 2,
-        title: 'Respiratory Vitals',
-        subtitle:
-          'Peak flow readings and daily breathing trends will appear here.',
-      });
+      navigation.navigate('Wearable');
     } else if (tab === 'Tab3') {
       navigation.navigate('Breathwork');
     } else {
@@ -330,9 +361,7 @@ export function MedicationsScreen({navigation}: Props) {
   };
 
   const needsPermissionBanner =
-    !isCaretaker &&
-    permStatus &&
-    (!permStatus.notificationsGranted || !permStatus.exactAlarmEnabled);
+    !isCaretaker && permStatus && !permStatus.exactAlarmEnabled;
 
   return (
     <View style={styles.root}>
@@ -386,17 +415,12 @@ export function MedicationsScreen({navigation}: Props) {
                         Alarm Permission Needed
                       </Text>
                       <Text style={styles.permissionBody}>
-                        {!permStatus?.notificationsGranted
-                          ? 'Allow background alarm alerts so medication alarms appear reliably.'
-                          : 'Allow exact alarms so medication alarms ring strictly on time.'}
+                        Allow exact alarms so medication & inhaler alarms ring strictly on time.
                       </Text>
                     </View>
                     <AnimatedPressable
                       onPress={() => {
-                        const target = !permStatus?.notificationsGranted
-                          ? 'notification'
-                          : 'alarm';
-                        openExactAlarmSettings(target).catch(() => {});
+                        openExactAlarmSettings('alarm').catch(() => {});
                       }}
                       scaleTo={0.94}
                       style={styles.permissionAction}>
@@ -426,6 +450,38 @@ export function MedicationsScreen({navigation}: Props) {
                   </View>
                 </AnimatedPressable>
               </Animated.View>
+
+              {!isCaretaker ? (
+                <AmbientSurface
+                  backgroundColor={COLORS.tonalNeutral}
+                  borderRadius={RADII.lg}
+                  style={styles.adherenceBar}>
+                  <View style={styles.adherenceStat}>
+                    <Text style={styles.adherenceNum}>
+                      {adherenceSummary.takenOnTime}
+                    </Text>
+                    <Text style={styles.adherenceLbl}>On time</Text>
+                  </View>
+                  <View style={styles.adherenceStat}>
+                    <Text style={styles.adherenceNum}>
+                      {adherenceSummary.takenLate}
+                    </Text>
+                    <Text style={styles.adherenceLbl}>Late</Text>
+                  </View>
+                  <View style={styles.adherenceStat}>
+                    <Text style={styles.adherenceNum}>
+                      {adherenceSummary.snoozed}
+                    </Text>
+                    <Text style={styles.adherenceLbl}>Snoozed</Text>
+                  </View>
+                  <View style={styles.adherenceStat}>
+                    <Text style={styles.adherenceNum}>
+                      {adherenceSummary.missed}
+                    </Text>
+                    <Text style={styles.adherenceLbl}>Missed</Text>
+                  </View>
+                </AmbientSurface>
+              ) : null}
 
               {medications.length === 0 ? (
                 <Animated.View entering={staggeredEntry(2)}>
@@ -494,6 +550,30 @@ export function MedicationsScreen({navigation}: Props) {
                               )}
                             </Text>
                           </View>
+                          {!isCaretaker ? (
+                            <AnimatedPressable
+                              onPress={() => handleMarkTakenNow(med)}
+                              style={[
+                                styles.markTakenPill,
+                                adherenceSummary.takenMedIdsToday.has(med.id) &&
+                                  styles.markTakenPillDone,
+                              ]}
+                              testID={`medication-taken-${med.id}`}>
+                              <CheckCircle2
+                                size={13}
+                                color={
+                                  adherenceSummary.takenMedIdsToday.has(med.id)
+                                    ? '#1E8E4E'
+                                    : COLORS.black
+                                }
+                              />
+                              <Text style={styles.markTakenText}>
+                                {adherenceSummary.takenMedIdsToday.has(med.id)
+                                  ? 'Taken today'
+                                  : 'Mark Taken'}
+                              </Text>
+                            </AnimatedPressable>
+                          ) : null}
                         </AnimatedPressable>
 
                       <View style={styles.medControls}>
@@ -902,6 +982,47 @@ const styles = StyleSheet.create({
   listContainer: {
     gap: SPACING.md,
   },
+  adherenceBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-around',
+    paddingVertical: SPACING.md,
+    paddingHorizontal: SPACING.sm,
+    marginBottom: SPACING.lg,
+  },
+  adherenceStat: {
+    alignItems: 'center',
+  },
+  adherenceNum: {
+    fontFamily: FONT_FAMILIES.title,
+    fontSize: 20,
+    color: COLORS.black,
+  },
+  adherenceLbl: {
+    fontFamily: FONT_FAMILIES.title,
+    fontSize: 11,
+    color: COLORS.textSecondary,
+    marginTop: 2,
+  },
+  markTakenPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 5,
+    marginTop: 10,
+    paddingHorizontal: 11,
+    paddingVertical: 5,
+    borderRadius: RADII.full,
+    backgroundColor: COLORS.white,
+  },
+  markTakenPillDone: {
+    backgroundColor: '#DFF4E8',
+  },
+  markTakenText: {
+    fontFamily: FONT_FAMILIES.title,
+    fontSize: 11.5,
+    color: COLORS.black,
+  },
   medRowSurface: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -989,13 +1110,15 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   modalCard: {
-    backgroundColor: 'rgba(255, 255, 255, 0.96)',
+    backgroundColor: 'rgba(255, 255, 255, 0.98)',
     borderWidth: 1,
     borderColor: 'rgba(168, 207, 240, 0.45)',
     borderRadius: RADII.xl,
     paddingHorizontal: SPACING.lg + 2,
-    paddingVertical: SPACING.md + 2,
-    maxHeight: '96%',
+    paddingTop: SPACING.lg,
+    paddingBottom: SPACING.xl + 4,
+    overflow: 'hidden',
+    maxHeight: '94%',
     ...SHADOWS.elevated,
   },
   modalHeader: {
@@ -1061,7 +1184,7 @@ const styles = StyleSheet.create({
     color: COLORS.black,
   },
   modalScrollContent: {
-    paddingBottom: 2,
+    paddingBottom: SPACING.sm + 4,
   },
   repeatSegmentedRow: {
     flexDirection: 'row',
@@ -1135,7 +1258,8 @@ const styles = StyleSheet.create({
     marginBottom: SPACING.sm + 2,
   },
   saveModalBtn: {
-    marginTop: 2,
+    marginTop: SPACING.sm,
+    marginBottom: 4,
     ...SHADOWS.subtle,
   },
 });

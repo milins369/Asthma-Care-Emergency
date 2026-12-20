@@ -70,7 +70,7 @@ export function LocationPermissionGate({
       }
       const delayMs = reduced
         ? SPLASH_MOTION.reducedHoldDurationMs
-        : SPLASH_MOTION.holdUntilMs + SPLASH_MOTION.exitDurationMs;
+        : 2700;
       timer = setTimeout(() => {
         if (mounted) {
           setLaunchIntroReady(true);
@@ -184,9 +184,8 @@ export function LocationPermissionGate({
             borderColor={COLORS.primaryAccent}
           />
           <BrandWordmark
-            size={40}
-            lineHeight={46}
-            strokeWeight={0.85}
+            size={42}
+            lineHeight={49}
             containerStyle={styles.brandWordmarkWrap}
           />
         </View>

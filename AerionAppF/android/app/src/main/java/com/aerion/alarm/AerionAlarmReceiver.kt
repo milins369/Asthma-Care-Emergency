@@ -82,16 +82,8 @@ class AerionAlarmReceiver : BroadcastReceiver() {
                 }
             }
 
-            if (reminderType == "notification") {
-                AerionAlarmSoundService.postReminderNotification(
-                    context = context,
-                    alarmId = alarmId,
-                    medName = medName,
-                    dosageType = dosageType,
-                    time = time,
-                )
-                return
-            }
+            // Record alarm ring timestamp for internal on-time adherence tracking (no EventBridge)
+            AerionAlarmStore.recordAlarmFired(context, alarmId)
 
             val serviceIntent = Intent(context, AerionAlarmSoundService::class.java).apply {
                 action = AerionAlarmSoundService.ACTION_START
@@ -99,7 +91,7 @@ class AerionAlarmReceiver : BroadcastReceiver() {
                 putExtra(AerionAlarmSoundService.EXTRA_MED_NAME, medName)
                 putExtra(AerionAlarmSoundService.EXTRA_DOSAGE_TYPE, dosageType)
                 putExtra(AerionAlarmSoundService.EXTRA_TIME, time)
-                putExtra(AerionAlarmSoundService.EXTRA_REMINDER_TYPE, reminderType)
+                putExtra(AerionAlarmSoundService.EXTRA_REMINDER_TYPE, "alarm")
             }
             try {
                 ContextCompat.startForegroundService(context, serviceIntent)

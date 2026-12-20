@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import {NavigationContainer} from '@react-navigation/native';
 import {
   createNativeStackNavigator,
@@ -7,6 +8,7 @@ import React from 'react';
 import {AboutUsScreen} from '../screens/AboutUsScreen';
 import {AiVoiceCallScreen} from '../screens/AiVoiceCallScreen';
 import {BreathworkScreen} from '../screens/BreathworkScreen';
+import {CheckInhalerScreen} from '../screens/CheckInhalerScreen';
 import {CaretakerHomeScreen} from '../screens/CaretakerHomeScreen';
 import {CaretakerLoginScreen} from '../screens/CaretakerLoginScreen';
 import {CaretakerProfileScreen} from '../screens/CaretakerProfileScreen';
@@ -23,6 +25,7 @@ import {PlaceholderTabScreen} from '../screens/PlaceholderTabScreen';
 import {ProfileScreen} from '../screens/ProfileScreen';
 import {ReportScreen} from '../screens/ReportScreen';
 import {SplashRoleScreen} from '../screens/SplashRoleScreen';
+import {WearableScreen} from '../screens/WearableScreen';
 import {COLORS, TRANSITION_MOTION} from '../theme/theme';
 import type {RootStackParamList} from './types';
 
@@ -44,9 +47,32 @@ const ROOT_ENTRY_OPTIONS: NativeStackNavigationOptions = {
   gestureEnabled: false,
 };
 
+export const LAST_ROUTE_STORAGE_KEY = '@aerion:last_route_v1';
+export const LAST_ACTIVE_STORAGE_KEY = '@aerion:last_active_at_ms_v1';
+
+const NON_CACHEABLE_ROUTES = new Set<string>([
+  'SplashRole',
+  'PatientAuthHub',
+  'PatientSignUp',
+  'PatientLogin',
+  'CaretakerLogin',
+]);
+
 export function AppNavigator() {
   return (
-    <NavigationContainer>
+    <NavigationContainer
+      onStateChange={state => {
+        const route = state?.routes?.[state.index ?? 0];
+        if (route?.name && !NON_CACHEABLE_ROUTES.has(route.name)) {
+          AsyncStorage.setItem(LAST_ROUTE_STORAGE_KEY, route.name).catch(
+            () => {},
+          );
+          AsyncStorage.setItem(
+            LAST_ACTIVE_STORAGE_KEY,
+            String(Date.now()),
+          ).catch(() => {});
+        }
+      }}>
       <Stack.Navigator
         initialRouteName="SplashRole"
         screenOptions={{
@@ -96,6 +122,16 @@ export function AppNavigator() {
         <Stack.Screen
           name="PlaceholderTab"
           component={PlaceholderTabScreen}
+          options={FADE_SCREEN_OPTIONS}
+        />
+        <Stack.Screen
+          name="Wearable"
+          component={WearableScreen}
+          options={FADE_SCREEN_OPTIONS}
+        />
+        <Stack.Screen
+          name="CheckInhaler"
+          component={CheckInhalerScreen}
           options={FADE_SCREEN_OPTIONS}
         />
         <Stack.Screen

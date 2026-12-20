@@ -26,7 +26,11 @@ object AerionAlarmStore {
     private const val PREFS_NAME = "aerion_alarm_store_v1"
     private const val KEY_ALARMS_JSON = "medications_json"
     private const val KEY_PENDING_ACTIONS = "pending_actions_json"
+    private const val KEY_FIRED_TIMES = "alarm_fired_times_json"
+    private const val KEY_ADHERENCE_EVENTS = "medication_adherence_events_json"
+    private const val KEY_THREE_DAY_HISTORY = "medication_alarm_3day_history_json"
     private const val SNOOZE_EXTRA_OFFSET = 500_000_000
+    private const val THREE_DAY_WINDOW_MS = 3L * 24L * 60L * 60L * 1000L
 
     fun saveList(context: Context, list: List<StoredAlarmItem>) {
         val arr = JSONArray()
@@ -79,8 +83,7 @@ object AerionAlarmStore {
                         dosageType = obj.optString("dosageType", "Reminder"),
                         time = obj.optString("time", "08:00"),
                         isEnabled = obj.optBoolean("isEnabled", true),
-                        reminderType = obj.optString("reminderType", "alarm")
-                            .takeIf { it == "alarm" || it == "notification" } ?: "alarm",
+                        reminderType = "alarm",
                         repeatMode = obj.optString("repeatMode", "daily")
                             .takeIf { it == "once" || it == "daily" || it == "weekly" } ?: "daily",
                         repeatDays = daysList,
@@ -110,6 +113,97 @@ object AerionAlarmStore {
         val raw = prefs.getString(KEY_PENDING_ACTIONS, "[]") ?: "[]"
         prefs.edit().remove(KEY_PENDING_ACTIONS).apply()
         return raw
+    }
+
+    private fun appendAdherenceEvent(context: Context, eventObj: JSONObject) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val raw = prefs.getString(KEY_ADHERENCE_EVENTS, null)
+        val arr = try {
+            if (raw.isNullOrEmpty()) JSONArray() else JSONArray(raw)
+        } catch (_: Exception) {
+            JSONArray()
+        }
+        arr.put(eventObj)
+
+        // Also store inside rolling 3-day persistent history inside app storage
+        val nowMs = System.currentTimeMillis()
+        val cutoffMs = nowMs - THREE_DAY_WINDOW_MS
+        val rawHist = prefs.getString(KEY_THREE_DAY_HISTORY, null)
+        val histArr = try {
+            if (rawHist.isNullOrEmpty()) JSONArray() else JSONArray(rawHist)
+        } catch (_: Exception) {
+            JSONArray()
+        }
+        val pruned = JSONArray()
+        for (i in 0 until histArr.length()) {
+            val item = histArr.optJSONObject(i) ?: continue
+            if (item.optLong("completedAtMs", 0L) >= cutoffMs) {
+                pruned.put(item)
+            }
+        }
+        pruned.put(eventObj)
+
+        prefs.edit()
+            .putString(KEY_ADHERENCE_EVENTS, arr.toString())
+            .putString(KEY_THREE_DAY_HISTORY, pruned.toString())
+            .apply()
+    }
+
+    fun getThreeDayHistory(context: Context): String {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val nowMs = System.currentTimeMillis()
+        val cutoffMs = nowMs - THREE_DAY_WINDOW_MS
+        val rawHist = prefs.getString(KEY_THREE_DAY_HISTORY, "[]") ?: "[]"
+        return try {
+            val histArr = JSONArray(rawHist)
+            val pruned = JSONArray()
+            for (i in 0 until histArr.length()) {
+                val item = histArr.optJSONObject(i) ?: continue
+                if (item.optLong("completedAtMs", 0L) >= cutoffMs) {
+                    pruned.put(item)
+                }
+            }
+            if (pruned.length() != histArr.length()) {
+                prefs.edit().putString(KEY_THREE_DAY_HISTORY, pruned.toString()).apply()
+            }
+            pruned.toString()
+        } catch (_: Exception) {
+            "[]"
+        }
+    }
+
+    fun consumeAdherenceEvents(context: Context): String {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val raw = prefs.getString(KEY_ADHERENCE_EVENTS, "[]") ?: "[]"
+        prefs.edit().remove(KEY_ADHERENCE_EVENTS).apply()
+        return raw
+    }
+
+    fun recordAlarmFired(context: Context, id: String, firedAtMs: Long = System.currentTimeMillis()) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val raw = prefs.getString(KEY_FIRED_TIMES, null)
+        val map = try {
+            if (raw.isNullOrEmpty()) JSONObject() else JSONObject(raw)
+        } catch (_: Exception) {
+            JSONObject()
+        }
+        map.put(id, firedAtMs)
+        prefs.edit().putString(KEY_FIRED_TIMES, map.toString()).apply()
+    }
+
+    private fun popAlarmFiredAt(context: Context, id: String): Long? {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val raw = prefs.getString(KEY_FIRED_TIMES, null) ?: return null
+        return try {
+            val map = JSONObject(raw)
+            if (!map.has(id)) return null
+            val ts = map.optLong(id, 0L)
+            map.remove(id)
+            prefs.edit().putString(KEY_FIRED_TIMES, map.toString()).apply()
+            if (ts > 0L) ts else null
+        } catch (_: Exception) {
+            null
+        }
     }
 
     fun formatHHmm(millis: Long): String {
@@ -225,7 +319,7 @@ object AerionAlarmStore {
             triggerMs = triggerMs,
             showPending = showPending,
             receiverPending = receiverPending,
-            useAlarmClock = item.reminderType == "alarm",
+            useAlarmClock = true,
         )
     }
 
@@ -281,6 +375,20 @@ object AerionAlarmStore {
                 put("updatedAt", nowMs)
             },
         )
+        appendAdherenceEvent(
+            context,
+            JSONObject().apply {
+                put("medicationId", id)
+                put("medicationName", updatedItem.name)
+                put("dosageType", updatedItem.dosageType)
+                put("scheduledTime", updatedItem.time)
+                put("action", "snoozed")
+                put("onTime", false)
+                put("delayMinutes", delayMinutes.toDouble())
+                put("completedAtMs", nowMs)
+                put("source", "alarm")
+            },
+        )
         AerionAlarmModule.emitStateChanged()
         return newHHmm
     }
@@ -291,8 +399,29 @@ object AerionAlarmStore {
      * - Repeating ('daily' / 'weekly') reminders stay active and keep their upcoming schedule armed.
      */
     fun applyMarkTakenAction(context: Context, id: String) {
+        val nowMs = System.currentTimeMillis()
         val current = loadList(context)
         val target = current.firstOrNull { it.id == id }
+        val firedAtMs = popAlarmFiredAt(context, id) ?: nowMs
+        val delayMs = (nowMs - firedAtMs).coerceAtLeast(0L)
+        val delayMinutes = delayMs / 60_000.0
+        // Stopping a completed medication alarm counts as completed on time per app spec
+        val onTime = true
+
+        appendAdherenceEvent(
+            context,
+            JSONObject().apply {
+                put("medicationId", id)
+                put("medicationName", target?.name ?: "Medication")
+                put("dosageType", target?.dosageType ?: "Reminder")
+                put("scheduledTime", target?.time ?: formatHHmm(firedAtMs))
+                put("action", "taken")
+                put("onTime", onTime)
+                put("delayMinutes", Math.round(delayMinutes * 10.0) / 10.0)
+                put("completedAtMs", nowMs)
+                put("source", "alarm")
+            },
+        )
 
         if (target != null && target.repeatMode == "once") {
             val nextList = current.filterNot { it.id == id }

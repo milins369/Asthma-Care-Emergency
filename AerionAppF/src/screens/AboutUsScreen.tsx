@@ -1,11 +1,12 @@
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
-import React from 'react';
+import React, {useState} from 'react';
 import {
   Linking,
   ScrollView,
   StatusBar,
   StyleSheet,
   Text,
+  TouchableOpacity,
   View,
 } from 'react-native';
 import Animated from 'react-native-reanimated';
@@ -31,7 +32,7 @@ import {
 
 type Props = NativeStackScreenProps<RootStackParamList, 'AboutUs'>;
 
-function LinkedInLogoSvg({size = 20}: {size?: number}) {
+function LinkedInLogoSvg({size = 18}: {size?: number}) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">
       <Rect x="1.5" y="1.5" width="21" height="21" rx="4.5" fill="#0A66C2" />
@@ -55,7 +56,7 @@ function LinkedInLogoSvg({size = 20}: {size?: number}) {
   );
 }
 
-function GitHubLogoSvg({size = 20}: {size?: number}) {
+function GitHubLogoSvg({size = 18}: {size?: number}) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">
       <Path
@@ -71,7 +72,16 @@ function GitHubLogoSvg({size = 20}: {size?: number}) {
 export function AboutUsScreen({navigation}: Props) {
   const {session} = useApp();
   const {contentTopPadding} = useHeaderMetrics();
-  const openUrl = (url: string) => {
+  const [activeLinks, setActiveLinks] = useState<
+    Record<string, 'linkedin' | 'github'>
+  >({});
+
+  const openProfileLink = (
+    creatorName: string,
+    kind: 'linkedin' | 'github',
+    url: string,
+  ) => {
+    setActiveLinks(prev => ({...prev, [creatorName]: kind}));
     const normalized = /^https?:\/\//i.test(url) ? url : `https://${url}`;
     Linking.openURL(normalized).catch(() => {});
   };
@@ -118,9 +128,8 @@ export function AboutUsScreen({navigation}: Props) {
                 />
               </HeroFloatDepth>
               <BrandWordmark
-                size={44}
-                lineHeight={50}
-                strokeWeight={0.85}
+                size={42}
+                lineHeight={49}
                 containerStyle={styles.brandTitleWrap}
               />
             </AnimatedPressable>
@@ -142,6 +151,8 @@ export function AboutUsScreen({navigation}: Props) {
               .slice(0, 2)
               .map(part => part[0].toUpperCase())
               .join('');
+            const selectedKind = activeLinks[creator.name];
+
             return (
               <Animated.View
                 key={creator.name}
@@ -160,34 +171,55 @@ export function AboutUsScreen({navigation}: Props) {
                   </View>
                 </View>
 
-                <View style={styles.linksRail}>
-                  <AnimatedPressable
-                    onPress={() => openUrl(creator.linkedinUrl)}
-                    style={styles.linkBlock}
-                    hitSlop={{top: 6, bottom: 6, left: 6, right: 6}}
+                {/* Clean 2-word toggle rail: ONLY "LinkedIn" and "Github" (NO raw URLs shown!) */}
+                <View style={styles.toggleRow}>
+                  <TouchableOpacity
+                    activeOpacity={0.75}
+                    onPress={() =>
+                      openProfileLink(
+                        creator.name,
+                        'linkedin',
+                        creator.linkedinUrl,
+                      )
+                    }
+                    style={[
+                      styles.toggleTab,
+                      selectedKind === 'linkedin' && styles.toggleTabActive,
+                    ]}
                     testID={`about-linkedin-${creator.name}`}>
-                    <View style={styles.linkHeaderRow}>
-                      <LinkedInLogoSvg size={20} />
-                      <Text style={styles.linkLabel}>LinkedIn</Text>
-                    </View>
-                    <Text style={styles.linkUrlText} selectable>
-                      {creator.linkedinDisplay}
+                    <LinkedInLogoSvg size={18} />
+                    <Text
+                      style={[
+                        styles.toggleLabel,
+                        selectedKind === 'linkedin' && styles.toggleLabelActive,
+                      ]}>
+                      LinkedIn
                     </Text>
-                  </AnimatedPressable>
+                  </TouchableOpacity>
 
-                  <AnimatedPressable
-                    onPress={() => openUrl(creator.githubUrl)}
-                    style={styles.linkBlock}
-                    hitSlop={{top: 6, bottom: 6, left: 6, right: 6}}
+                  <TouchableOpacity
+                    activeOpacity={0.75}
+                    onPress={() =>
+                      openProfileLink(
+                        creator.name,
+                        'github',
+                        creator.githubUrl,
+                      )
+                    }
+                    style={[
+                      styles.toggleTab,
+                      selectedKind === 'github' && styles.toggleTabActive,
+                    ]}
                     testID={`about-github-${creator.name}`}>
-                    <View style={styles.linkHeaderRow}>
-                      <GitHubLogoSvg size={20} />
-                      <Text style={styles.linkLabel}>GitHub</Text>
-                    </View>
-                    <Text style={styles.linkUrlText} selectable>
-                      {creator.githubDisplay}
+                    <GitHubLogoSvg size={18} />
+                    <Text
+                      style={[
+                        styles.toggleLabel,
+                        selectedKind === 'github' && styles.toggleLabelActive,
+                      ]}>
+                      Github
                     </Text>
-                  </AnimatedPressable>
+                  </TouchableOpacity>
                 </View>
               </Animated.View>
             );
@@ -258,7 +290,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: SPACING.md,
-    marginBottom: SPACING.md + 2,
+    marginBottom: SPACING.md,
   },
   monogramOrb: {
     width: 44,
@@ -287,34 +319,29 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
     marginTop: 2,
   },
-  linksRail: {
-    marginLeft: 22,
-    paddingLeft: SPACING.lg + 4,
-    borderLeftWidth: 2,
-    borderLeftColor: COLORS.primaryAccent,
-    gap: SPACING.md + 2,
-  },
-  linkBlock: {
-    paddingVertical: 2,
-  },
-  linkHeaderRow: {
+  toggleRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: SPACING.sm,
+    gap: SPACING.xl,
+    marginLeft: 58,
   },
-  linkLabel: {
-    ...TYPOGRAPHY.cardTitle,
+  toggleTab: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    paddingBottom: 6,
+    borderBottomWidth: 2.5,
+    borderBottomColor: 'transparent',
+  },
+  toggleTabActive: {
+    borderBottomColor: '#1976D2',
+  },
+  toggleLabel: {
     fontFamily: FONT_FAMILIES.title,
-    fontSize: 16,
+    fontSize: 15.5,
     color: COLORS.black,
   },
-  linkUrlText: {
-    ...TYPOGRAPHY.body,
-    fontSize: 13.5,
-    lineHeight: 19,
-    color: '#0A66C2',
-    textDecorationLine: 'underline',
-    marginTop: 3,
-    paddingLeft: 28,
+  toggleLabelActive: {
+    color: '#1976D2',
   },
 });

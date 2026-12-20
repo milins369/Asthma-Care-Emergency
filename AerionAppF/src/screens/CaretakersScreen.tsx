@@ -3,6 +3,8 @@ import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import {Check, Copy, Edit3, Plus, Trash2, X} from 'lucide-react-native';
 import React, {useRef, useState} from 'react';
 import {
+  KeyboardAvoidingView,
+  Platform,
   ScrollView,
   StatusBar,
   StyleSheet,
@@ -27,6 +29,7 @@ import {StackHeader, useHeaderMetrics} from '../components/ScreenHeaderBar';
 import {AnimatedPopupModal} from '../components/TransitionModal';
 import {useApp} from '../context/AppContext';
 import {MAX_CARETAKERS, MIN_CARETAKERS} from '../data/constants';
+import {useAdaptiveKeyboardPadding} from '../hooks/useKeyboardInset';
 import type {RootStackParamList} from '../navigation/types';
 import {hasPasswordAuthProvider} from '../services/firebase';
 import {
@@ -63,6 +66,8 @@ export function CaretakersScreen({navigation}: Props) {
   const caretakers = patient?.caretakers ?? [];
 
   const [modalVisible, setModalVisible] = useState(false);
+  const {contentBottomPadding, onKeyboardContainerLayout} =
+    useAdaptiveKeyboardPadding(48);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [firstName, setFirstName] = useState('');
   const [middleName, setMiddleName] = useState('');
@@ -214,7 +219,7 @@ export function CaretakersScreen({navigation}: Props) {
   };
 
   return (
-    <View style={styles.safeArea}>
+    <View style={styles.safeArea} onLayout={onKeyboardContainerLayout}>
       <StatusBar
         translucent
         backgroundColor="transparent"
@@ -227,7 +232,10 @@ export function CaretakersScreen({navigation}: Props) {
           ref={scrollViewRef}
         contentContainerStyle={[
             styles.scrollContent,
-            {paddingTop: contentTopPadding},
+            {
+              paddingTop: contentTopPadding,
+              paddingBottom: contentBottomPadding,
+            },
           ]}
           showsVerticalScrollIndicator={false}>
         <Animated.View
@@ -348,7 +356,9 @@ export function CaretakersScreen({navigation}: Props) {
         visible={modalVisible}
         onRequestClose={() => setModalVisible(false)}
         onBackdropPress={() => setModalVisible(false)}>
-        <View style={styles.modalCard}>
+        <KeyboardAvoidingView
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+          <View style={styles.modalCard}>
           <View style={styles.modalHeader}>
             <Text style={styles.modalTitle}>
               {editingId ? 'Edit Caregiver' : 'Add Caregiver'}
@@ -428,6 +438,7 @@ export function CaretakersScreen({navigation}: Props) {
             />
           </ScrollView>
         </View>
+        </KeyboardAvoidingView>
       </AnimatedPopupModal>
 
       <AerionAlertModal

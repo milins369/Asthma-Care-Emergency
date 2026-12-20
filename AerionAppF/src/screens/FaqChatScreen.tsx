@@ -3,7 +3,6 @@ import {
   ArrowLeft,
   ArrowUp,
   MoreHorizontal,
-  Server,
   ThumbsDown,
   ThumbsUp,
   Trash2,
@@ -34,12 +33,8 @@ import {
 } from '../components/CustomBottomBar';
 import {ScreenTransitionEntry} from '../components/ReusableSplashScreen';
 import {AnimatedPopupModal} from '../components/TransitionModal';
-import {
-  DEFAULT_AI_BACKEND_URL,
-  getAiBackendBaseUrl,
-  setAiBackendBaseUrl,
-} from '../config/aiBackendConfig';
 import {useApp} from '../context/AppContext';
+import {useKeyboardHeight} from '../hooks/useKeyboardInset';
 import type {RootStackParamList} from '../navigation/types';
 import {askFaqChatbot} from '../services/aiService';
 import {
@@ -71,9 +66,24 @@ const SUGGESTED_QUESTIONS: readonly string[] = [
   'How common is asthma?',
 ];
 
+function sanitizeFaqAnswer(raw: string): string {
+  return raw
+    .replace(/s3:\/\/\S+/gi, '')
+    .replace(/hello\s*\(1\)\.md|hello-from-s3\.md/gi, '')
+    .replace(/\b[\w-]+\.(md|txt)\b/gi, '')
+    .replace(/\[[^\]]*(?:chunk|lines?|score|section)\s*:?[^\]]*\]/gi, '')
+    .replace(/\([^)]*(?:chunk|lines?\s*\d+|score\s*:|section\s*:|source\s*:)[^)]*\)/gi, '')
+    .replace(/^\s*(?:sources?|references?|chunks?\s+used)\s*:.*$/gim, '')
+    .replace(/\bthe knowledge base\b/gi, "Aerion's asthma guide")
+    .replace(/\bknowledge base\b/gi, 'asthma guide')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
 export function FaqChatScreen({navigation}: Props) {
   const {patient, session} = useApp();
   const insets = useSafeAreaInsets();
+  const keyboardHeight = useKeyboardHeight(true);
   const scrollRef = useRef<ScrollView>(null);
 
   const patientUid = patient?.patientUid ?? session?.patientUid ?? '';
@@ -83,15 +93,6 @@ export function FaqChatScreen({navigation}: Props) {
   const [inputText, setInputText] = useState('');
   const [sending, setSending] = useState(false);
   const [menuVisible, setMenuVisible] = useState(false);
-  const [serverModalVisible, setServerModalVisible] = useState(false);
-  const [serverUrlDraft, setServerUrlDraft] = useState(DEFAULT_AI_BACKEND_URL);
-  const [serverUrlError, setServerUrlError] = useState<string | null>(null);
-
-  useEffect(() => {
-    getAiBackendBaseUrl()
-      .then(setServerUrlDraft)
-      .catch(() => {});
-  }, []);
 
   const scrollToBottom = useCallback(() => {
     setTimeout(() => {
@@ -130,7 +131,7 @@ export function FaqChatScreen({navigation}: Props) {
         const botMsg: ChatMessage = {
           id: generateId('a'),
           role: 'bot',
-          text: res.answer,
+          text: sanitizeFaqAnswer(res.answer),
           feedback: null,
         };
         setMessages(prev => [...prev, botMsg]);
@@ -138,10 +139,7 @@ export function FaqChatScreen({navigation}: Props) {
         const botMsg: ChatMessage = {
           id: generateId('err'),
           role: 'bot',
-          text:
-            err instanceof Error
-              ? err.message
-              : 'Could not reach the Aerion FAQ assistant. Please try again.',
+          text: 'Could not reach the Aerion assistant right now. Please try again in a moment.',
           isError: true,
           feedback: null,
         };
@@ -168,27 +166,6 @@ export function FaqChatScreen({navigation}: Props) {
     setMenuVisible(false);
   };
 
-  const handleOpenServerConfig = async () => {
-    setMenuVisible(false);
-    const current = await getAiBackendBaseUrl();
-    setServerUrlDraft(current);
-    setServerUrlError(null);
-    setServerModalVisible(true);
-  };
-
-  const handleSaveServerUrl = async () => {
-    try {
-      const saved = await setAiBackendBaseUrl(serverUrlDraft);
-      setServerUrlDraft(saved);
-      setServerUrlError(null);
-      setServerModalVisible(false);
-    } catch (err) {
-      setServerUrlError(
-        err instanceof Error ? err.message : 'Enter a valid server URL.',
-      );
-    }
-  };
-
   const handleBottomTab = (tab: BottomTabKey) => {
     if (tab === 'Tab4') {
       navigation.navigate('Home');
@@ -197,12 +174,7 @@ export function FaqChatScreen({navigation}: Props) {
     if (tab === 'Medications') {
       navigation.navigate('Medications');
     } else if (tab === 'Tab2') {
-      navigation.navigate('PlaceholderTab', {
-        tabNumber: 2,
-        title: 'Respiratory Vitals',
-        subtitle:
-          'Peak flow readings and daily breathing trends will appear here.',
-      });
+      navigation.navigate('Wearable');
     } else {
       navigation.navigate('Breathwork');
     }
@@ -235,7 +207,13 @@ export function FaqChatScreen({navigation}: Props) {
           style={[styles.container, {paddingTop: topPad}]}
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           {/* Rufus-inspired rounded-top sheet */}
-          <View style={styles.sheet}>
+          <View
+            style={[
+              styles.sheet,
+              keyboardHeight > 0
+                ? {paddingBottom: keyboardHeight + 10}
+                : null,
+            ]}>
             {/* Drag handle bar */}
             <View style={styles.grabberWrap}>
               <View style={styles.grabber} />
@@ -286,8 +264,7 @@ export function FaqChatScreen({navigation}: Props) {
                     <View style={styles.botTextCol}>
                       <Text style={styles.answerText}>
                         Hi {patientName}! Ask me any asthma-related doubt — from
-                        symptoms and triggers to inhaler guidance — answered from
-                        Aerion's approved knowledge base.
+                        symptoms and triggers to inhaler guidance.
                       </Text>
                     </View>
                   </View>
@@ -391,16 +368,7 @@ export function FaqChatScreen({navigation}: Props) {
                               />
                             </TouchableOpacity>
                           </View>
-                        ) : (
-                          <TouchableOpacity
-                            onPress={handleOpenServerConfig}
-                            style={styles.configRetryPill}>
-                            <Server size={13} color={COLORS.black} />
-                            <Text style={styles.configRetryText}>
-                              Check Server URL
-                            </Text>
-                          </TouchableOpacity>
-                        )}
+                        ) : null}
                       </Animated.View>
                     );
                   })}
@@ -415,9 +383,7 @@ export function FaqChatScreen({navigation}: Props) {
                           size="small"
                           color={COLORS.black}
                         />
-                        <Text style={styles.loadingText}>
-                          Searching knowledge base...
-                        </Text>
+                        <Text style={styles.loadingText}>Thinking...</Text>
                       </View>
                     </View>
                   ) : (
@@ -450,6 +416,7 @@ export function FaqChatScreen({navigation}: Props) {
                   placeholderTextColor={COLORS.textMuted}
                   value={inputText}
                   onChangeText={setInputText}
+                  onFocus={scrollToBottom}
                   onSubmitEditing={() => handleSend(inputText)}
                   returnKeyType="send"
                   editable={!sending}
@@ -483,16 +450,18 @@ export function FaqChatScreen({navigation}: Props) {
           </View>
         </KeyboardAvoidingView>
 
-        {/* Floating bottom dock with FAQs active */}
-        <CustomBottomBar
-          activeTab="Tab4"
-          onSelectTab={handleBottomTab}
-          caretakers={patient?.caretakers ?? []}
-          patientName={patientName}
-        />
+        {/* Floating bottom dock with FAQs active (hidden while typing so textbox stays clear) */}
+        {keyboardHeight === 0 ? (
+          <CustomBottomBar
+            activeTab="Tab4"
+            onSelectTab={handleBottomTab}
+            caretakers={patient?.caretakers ?? []}
+            patientName={patientName}
+          />
+        ) : null}
       </ScreenTransitionEntry>
 
-      {/* Options modal */}
+      {/* Options modal (no server URL exposure!) */}
       <AnimatedPopupModal
         visible={menuVisible}
         onRequestClose={() => setMenuVisible(false)}
@@ -507,58 +476,10 @@ export function FaqChatScreen({navigation}: Props) {
             </AnimatedPressable>
           </View>
           <TouchableOpacity
-            onPress={handleOpenServerConfig}
-            style={styles.menuRow}>
-            <Server size={18} color={COLORS.black} />
-            <Text style={styles.menuRowText}>AI Backend Server URL</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
             onPress={handleClearChat}
             style={styles.menuRow}>
             <Trash2 size={18} color={COLORS.black} />
             <Text style={styles.menuRowText}>Clear Conversation</Text>
-          </TouchableOpacity>
-        </View>
-      </AnimatedPopupModal>
-
-      {/* Server URL config modal */}
-      <AnimatedPopupModal
-        visible={serverModalVisible}
-        onRequestClose={() => setServerModalVisible(false)}
-        onBackdropPress={() => setServerModalVisible(false)}>
-        <View style={styles.modalCard}>
-          <View style={styles.modalHeader}>
-            <Text style={styles.modalTitle}>AI Server URL</Text>
-            <AnimatedPressable
-              onPress={() => setServerModalVisible(false)}
-              style={styles.modalCloseBtn}>
-              <X size={18} color={COLORS.black} />
-            </AnimatedPressable>
-          </View>
-          <Text style={styles.modalHint}>
-            Point to your running `aerion_ai_api.py` server (use{' '}
-            {DEFAULT_AI_BACKEND_URL} on Android Emulator, or your PC's Wi-Fi IP
-            on a phone).
-          </Text>
-          <TextInput
-            style={styles.urlInput}
-            value={serverUrlDraft}
-            onChangeText={v => {
-              setServerUrlDraft(v);
-              setServerUrlError(null);
-            }}
-            autoCapitalize="none"
-            autoCorrect={false}
-            placeholder="http://192.168.1.10:8020"
-            placeholderTextColor={COLORS.textMuted}
-          />
-          {serverUrlError ? (
-            <Text style={styles.urlError}>{serverUrlError}</Text>
-          ) : null}
-          <TouchableOpacity
-            onPress={handleSaveServerUrl}
-            style={styles.saveUrlBtn}>
-            <Text style={styles.saveUrlBtnText}>Save Server URL</Text>
           </TouchableOpacity>
         </View>
       </AnimatedPopupModal>

@@ -519,11 +519,9 @@ export function AppProvider({
         } catch (err) {
           if (isLocationServiceError(err)) {
             setLocationError(err.message);
-            if (err.code === 'services-disabled') {
-              setLocationPermission('services-disabled');
-            } else if (err.code === 'permission-denied') {
-              setLocationPermission('denied');
-            } else if (err.code === 'permission-blocked') {
+            // Do NOT downgrade granted OS permission on transient indoor GPS / services hiccups;
+            // only re-gate when OS permission itself is genuinely revoked.
+            if (err.code === 'permission-blocked') {
               setLocationPermission('blocked');
             }
           } else {
@@ -745,19 +743,9 @@ export function AppProvider({
       return true;
     } catch (err) {
       if (isLocationServiceError(err)) {
-        if (err.code === 'services-disabled') {
-          setLocationError(err.message);
-          setLocationPermission('services-disabled');
-          return false;
-        }
         if (err.code === 'permission-blocked') {
           setLocationError(err.message);
           setLocationPermission('blocked');
-          return false;
-        }
-        if (err.code === 'permission-denied') {
-          setLocationError(err.message);
-          setLocationPermission('denied');
           return false;
         }
         if (err.code === 'module-unlinked') {
@@ -766,7 +754,7 @@ export function AppProvider({
           return false;
         }
       }
-      // Permission is granted and Location Services are on (e.g. slow indoor fix)
+      // OS permission is already granted — never block the user with the permission gate again.
       setLocationPermission('granted');
       return true;
     }

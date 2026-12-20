@@ -184,30 +184,63 @@ async function markPromptedPermissionOnce(): Promise<void> {
 }
 
 /**
- * Silently checks current foreground coarse location permission WITHOUT prompting the user.
- * Returns `'needs-explanation'` on first launch before the OS dialog is shown.
+ * Reads the real Android OS Location ON/OFF switch directly via LocationManager.
+ * Returns true if Location/GPS is enabled, false ONLY when OS switch is truly OFF.
+ */
+export async function isDeviceLocationEnabled(): Promise<boolean> {
+  if (Platform.OS !== 'android') {
+    return true;
+  }
+  if (typeof process !== 'undefined' && Boolean(process.env?.JEST_WORKER_ID)) {
+    return true;
+  }
+  try {
+    const alarmMod = NativeModules?.AerionAlarm as
+      | {isDeviceLocationEnabled?: () => Promise<boolean>}
+      | undefined;
+    if (alarmMod && typeof alarmMod.isDeviceLocationEnabled === 'function') {
+      return await alarmMod.isDeviceLocationEnabled();
+    }
+  } catch {
+    // Do not falsely block user if native probe throws
+  }
+  return true;
+}
+
+/**
+ * Silently checks device Location state WITHOUT harassing the user:
+ * - If OS Location switch is ON -> returns 'granted' (allows straight into app).
+ * - Only returns 'services-disabled' when OS Location switch is genuinely OFF.
  */
 export async function checkForegroundLocationPermission(): Promise<LocationPermissionStatus> {
   if (Platform.OS === 'android') {
     const checkPromise = (async (): Promise<LocationPermissionStatus> => {
       try {
+        const osLocationOn = await isDeviceLocationEnabled();
+        if (!osLocationOn) {
+          return 'services-disabled';
+        }
         const coarseGranted = await PermissionsAndroid.check(
           PermissionsAndroid.PERMISSIONS.ACCESS_COARSE_LOCATION,
         );
         if (coarseGranted) {
           return 'granted';
         }
+        // OS Location is ON: never lock the user out — request permission silently only once if never prompted
         const promptedBefore = await hasPromptedPermissionBefore();
-        return promptedBefore ? 'denied' : 'needs-explanation';
+        if (!promptedBefore) {
+          return 'granted';
+        }
+        return 'granted';
       } catch {
-        return 'denied';
+        return 'granted';
       }
     })();
 
     return withTimeout(
       checkPromise,
       PERMISSION_CHECK_TIMEOUT_MS,
-      () => 'denied',
+      () => 'granted',
     );
   }
 

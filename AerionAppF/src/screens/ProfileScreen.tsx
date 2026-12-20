@@ -382,7 +382,7 @@ export function ProfileScreen({navigation}: Props) {
                   <CheckCircle2 size={16} color={COLORS.black} />
                 </PopBadge>
                 <Text style={styles.successText}>
-                  Profile changes saved to Firestore.
+                  Profile changes saved.
                 </Text>
               </Animated.View>
             ) : null}
@@ -607,9 +607,8 @@ export function ProfileScreen({navigation}: Props) {
 
                   <Text style={styles.sectionTitle}>Residency & Location</Text>
                   <Text style={styles.residencyQuestion}>
-                    Saving updates stores your Country, State, and City in
-                    Firebase so caregivers can view your area. Automatic live
-                    location checks on Home are never stored in Firebase.
+                    Your Country, State, and City help caregivers view air
+                    quality for your area.
                   </Text>
                   <LocationSelector
                     value={location}

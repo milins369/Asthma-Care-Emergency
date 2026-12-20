@@ -4,18 +4,18 @@ import {
   Mic,
   MicOff,
   PhoneCall,
-  SlidersHorizontal,
   Volume2,
   VolumeX,
   X,
 } from 'lucide-react-native';
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {
+  AppState,
+  BackHandler,
   Platform,
   StatusBar,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from 'react-native';
@@ -36,16 +36,10 @@ import Svg, {
   RadialGradient,
   Stop,
 } from 'react-native-svg';
-import {AnimatedPopupModal} from '../components/TransitionModal';
-import {
-  DEFAULT_AI_BACKEND_URL,
-  getAiBackendBaseUrl,
-  setAiBackendBaseUrl,
-} from '../config/aiBackendConfig';
 import {useApp} from '../context/AppContext';
 import type {RootStackParamList} from '../navigation/types';
 import {
-  cancelVoiceSession,
+  abandonVoiceSession,
   sendVoiceTurn,
   startVoiceSession,
   type VoicePromptAudio,
@@ -110,12 +104,13 @@ export function AiVoiceCallScreen({navigation}: Props) {
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [endCountdown, setEndCountdown] = useState<number | null>(null);
 
-  const [serverModalVisible, setServerModalVisible] = useState(false);
-  const [serverUrlDraft, setServerUrlDraft] = useState(DEFAULT_AI_BACKEND_URL);
-  const [serverUrlError, setServerUrlError] = useState<string | null>(null);
-
   const activeSessionIdRef = useRef<string | null>(null);
   const callAbortedRef = useRef(false);
+  const callCompletedRef = useRef(false);
+  const abandonSentForRef = useRef<string | null>(null);
+  const activeWavPromiseRef = useRef<Promise<{wavPath: string; cancelled: boolean}> | null>(null);
+  const patientUidRef = useRef(patientUid);
+  patientUidRef.current = patientUid;
   const mountedRef = useRef(true);
   const autoEndIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const callTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
@@ -124,20 +119,69 @@ export function AiVoiceCallScreen({navigation}: Props) {
   const orbScale = useSharedValue(1);
   const audioBoost = useSharedValue(0);
 
+  const persistIncompleteSession = useCallback(async (reason: string) => {
+    const sid = activeSessionIdRef.current;
+    if (!sid || callCompletedRef.current || abandonSentForRef.current === sid) {
+      return;
+    }
+    abandonSentForRef.current = sid;
+    activeSessionIdRef.current = null;
+
+    let partialWavPath = '';
+    try {
+      await stopActiveRecording();
+      if (activeWavPromiseRef.current) {
+        const res = await Promise.race([
+          activeWavPromiseRef.current,
+          new Promise<{wavPath: string; cancelled: boolean}>(resolve =>
+            setTimeout(() => resolve({wavPath: '', cancelled: true}), 1200),
+          ),
+        ]);
+        if (res && !res.cancelled && res.wavPath) {
+          partialWavPath = res.wavPath;
+        }
+      }
+    } catch {
+      partialWavPath = '';
+    }
+
+    const pid = patientUidRef.current;
+    if (pid) {
+      try {
+        await abandonVoiceSession({
+          sessionId: sid,
+          patientId: pid,
+          reason,
+          wavPath: partialWavPath || undefined,
+        });
+      } catch {
+        // Best effort — server also persists on DELETE if reachable
+      }
+    }
+    if (partialWavPath) {
+      cleanupTempAudioFile(partialWavPath).catch(() => {});
+    }
+  }, []);
+
   useEffect(() => {
     mountedRef.current = true;
-    getAiBackendBaseUrl()
-      .then(setServerUrlDraft)
-      .catch(() => {});
 
     const unsubAudio = subscribeToAudioLevel(ev => {
       const normalized = Math.min(1, ev.rms / 0.16);
       audioBoost.value = withTiming(normalized * 0.04, {duration: 480});
     });
 
+    const appStateSub = AppState.addEventListener('change', nextState => {
+      if (nextState === 'background' && activeSessionIdRef.current && !callCompletedRef.current) {
+        callAbortedRef.current = true;
+        persistIncompleteSession('app_background').catch(() => {});
+      }
+    });
+
     return () => {
       mountedRef.current = false;
       callAbortedRef.current = true;
+      appStateSub.remove();
       unsubAudio();
       if (autoEndIntervalRef.current) {
         clearInterval(autoEndIntervalRef.current);
@@ -145,15 +189,15 @@ export function AiVoiceCallScreen({navigation}: Props) {
       if (callTimerRef.current) {
         clearInterval(callTimerRef.current);
       }
-      cancelActiveRecording().catch(() => {});
+      if (activeSessionIdRef.current && !callCompletedRef.current) {
+        persistIncompleteSession('screen_unmount').catch(() => {});
+      } else {
+        cancelActiveRecording().catch(() => {});
+      }
       stopAudioPlayback().catch(() => {});
       setSpeakerphoneEnabled(false).catch(() => {});
-      if (activeSessionIdRef.current) {
-        cancelVoiceSession(activeSessionIdRef.current).catch(() => {});
-        activeSessionIdRef.current = null;
-      }
     };
-  }, [audioBoost]);
+  }, [audioBoost, persistIncompleteSession]);
 
   useEffect(() => {
     if (phase === 'speaking') {
@@ -205,21 +249,19 @@ export function AiVoiceCallScreen({navigation}: Props) {
   }, []);
 
   const endCallImmediately = useCallback(
-    async (navigateBack: boolean = false) => {
+    async (navigateBack: boolean = false, reason: string = 'user_exit') => {
       callAbortedRef.current = true;
       stopTimers();
       setEndCountdown(null);
 
-      await cancelActiveRecording();
       await stopAudioPlayback();
+      if (activeSessionIdRef.current && !callCompletedRef.current) {
+        await persistIncompleteSession(reason);
+      } else {
+        await cancelActiveRecording();
+      }
       await setMicrophoneMuted(false);
       await setSpeakerphoneEnabled(false);
-
-      const sid = activeSessionIdRef.current;
-      activeSessionIdRef.current = null;
-      if (sid) {
-        cancelVoiceSession(sid).catch(() => {});
-      }
 
       if (mountedRef.current) {
         setIsMuted(false);
@@ -230,8 +272,19 @@ export function AiVoiceCallScreen({navigation}: Props) {
         }
       }
     },
-    [navigation, stopTimers],
+    [navigation, persistIncompleteSession, stopTimers],
   );
+
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (activeSessionIdRef.current && !callCompletedRef.current) {
+        endCallImmediately(true, 'hardware_back').catch(() => {});
+        return true;
+      }
+      return false;
+    });
+    return () => sub.remove();
+  }, [endCallImmediately]);
 
   const playPrompts = useCallback(
     async (prompts: VoicePromptAudio[]): Promise<boolean> => {
@@ -283,6 +336,8 @@ export function AiVoiceCallScreen({navigation}: Props) {
 
   const startCall = useCallback(async () => {
     callAbortedRef.current = false;
+    callCompletedRef.current = false;
+    abandonSentForRef.current = null;
     setErrorMessage(null);
     setEndCountdown(null);
     setElapsedSeconds(0);
@@ -320,7 +375,8 @@ export function AiVoiceCallScreen({navigation}: Props) {
       setStatusText('Connecting to Aerion Voice...');
       const startRes = await startVoiceSession({patientId: patientUid});
       if (callAbortedRef.current || !mountedRef.current) {
-        cancelVoiceSession(startRes.session_id).catch(() => {});
+        activeSessionIdRef.current = startRes.session_id;
+        persistIncompleteSession('cancelled_before_start').catch(() => {});
         return;
       }
 
@@ -340,6 +396,7 @@ export function AiVoiceCallScreen({navigation}: Props) {
 
         // 2. Final sign-off completed -> auto-end after 5 seconds!
         if (isFinal) {
+          callCompletedRef.current = true;
           activeSessionIdRef.current = null;
           startAutoEndCountdown(autoEndSec || AUTO_END_SECONDS);
           return;
@@ -348,14 +405,18 @@ export function AiVoiceCallScreen({navigation}: Props) {
         // 3. Turn on microphone and listen until silence
         setPhase('listening');
         setStatusText('Listening... speak your answer');
-        const recording = await recordVoiceTurn({
+        const recPromise = recordVoiceTurn({
           maxSeconds: 45,
           silenceThreshold: 0.015,
           silenceDurationSeconds: 2.5,
         });
+        activeWavPromiseRef.current = recPromise;
+        const recording = await recPromise;
+        activeWavPromiseRef.current = null;
 
         if (recording.cancelled || callAbortedRef.current || !mountedRef.current) {
-          if (recording.wavPath) {
+          // If call exited mid-turn, persistIncompleteSession handles uploading & deleting this WAV
+          if (!callAbortedRef.current && recording.wavPath) {
             cleanupTempAudioFile(recording.wavPath).catch(() => {});
           }
           return;
@@ -392,10 +453,8 @@ export function AiVoiceCallScreen({navigation}: Props) {
     } catch (err) {
       stopTimers();
       await setSpeakerphoneEnabled(false);
-      const sid = activeSessionIdRef.current;
-      activeSessionIdRef.current = null;
-      if (sid) {
-        cancelVoiceSession(sid).catch(() => {});
+      if (activeSessionIdRef.current && !callCompletedRef.current) {
+        await persistIncompleteSession('connection_error');
       }
       if (mountedRef.current && !callAbortedRef.current) {
         setPhase('error');
@@ -407,7 +466,7 @@ export function AiVoiceCallScreen({navigation}: Props) {
         setStatusText('Connection issue');
       }
     }
-  }, [patientUid, playPrompts, startAutoEndCountdown, stopTimers]);
+  }, [patientUid, persistIncompleteSession, playPrompts, startAutoEndCountdown, stopTimers]);
 
   const handleToggleMute = async () => {
     const next = !isMuted;
@@ -419,19 +478,6 @@ export function AiVoiceCallScreen({navigation}: Props) {
     const next = !isSpeakerOn;
     setIsSpeakerOn(next);
     await setSpeakerphoneEnabled(next);
-  };
-
-  const handleSaveServerUrl = async () => {
-    try {
-      const saved = await setAiBackendBaseUrl(serverUrlDraft);
-      setServerUrlDraft(saved);
-      setServerUrlError(null);
-      setServerModalVisible(false);
-    } catch (err) {
-      setServerUrlError(
-        err instanceof Error ? err.message : 'Enter a valid server URL.',
-      );
-    }
   };
 
   const isCallActive =
@@ -480,19 +526,7 @@ export function AiVoiceCallScreen({navigation}: Props) {
           ) : null}
         </View>
 
-        <TouchableOpacity
-          onPress={async () => {
-            const current = await getAiBackendBaseUrl();
-            setServerUrlDraft(current);
-            setServerUrlError(null);
-            setServerModalVisible(true);
-          }}
-          style={styles.topCircleBtn}
-          accessibilityRole="button"
-          accessibilityLabel="Voice server settings"
-          testID="voice-settings-btn">
-          <SlidersHorizontal size={19} color={COLORS.white} strokeWidth={2} />
-        </TouchableOpacity>
+        <View style={{width: 44, height: 44}} />
       </View>
 
       {/* Center Opaque Light-Blue Bubble (ChatGPT Voice Mode inspired, #A8CFF0) */}
@@ -638,47 +672,6 @@ export function AiVoiceCallScreen({navigation}: Props) {
         )}
       </View>
 
-      {/* Server URL configuration modal */}
-      <AnimatedPopupModal
-        visible={serverModalVisible}
-        onRequestClose={() => setServerModalVisible(false)}
-        onBackdropPress={() => setServerModalVisible(false)}>
-        <View style={styles.modalCard}>
-          <View style={styles.modalHeader}>
-            <Text style={styles.modalTitle}>Voice Server URL</Text>
-            <TouchableOpacity
-              onPress={() => setServerModalVisible(false)}
-              style={styles.modalCloseBtn}>
-              <X size={18} color={COLORS.black} />
-            </TouchableOpacity>
-          </View>
-          <Text style={styles.modalHint}>
-            Point to your running `aerion_ai_api.py` server (use{' '}
-            {DEFAULT_AI_BACKEND_URL} on Android Emulator, or your PC's Wi-Fi IP
-            on a phone).
-          </Text>
-          <TextInput
-            style={styles.urlInput}
-            value={serverUrlDraft}
-            onChangeText={v => {
-              setServerUrlDraft(v);
-              setServerUrlError(null);
-            }}
-            autoCapitalize="none"
-            autoCorrect={false}
-            placeholder="http://192.168.1.10:8020"
-            placeholderTextColor={COLORS.textMuted}
-          />
-          {serverUrlError ? (
-            <Text style={styles.urlError}>{serverUrlError}</Text>
-          ) : null}
-          <TouchableOpacity
-            onPress={handleSaveServerUrl}
-            style={styles.saveUrlBtn}>
-            <Text style={styles.saveUrlBtnText}>Save Server URL</Text>
-          </TouchableOpacity>
-        </View>
-      </AnimatedPopupModal>
     </View>
   );
 }

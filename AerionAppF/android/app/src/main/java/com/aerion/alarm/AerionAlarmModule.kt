@@ -204,6 +204,46 @@ class AerionAlarmModule(private val reactCtx: ReactApplicationContext) :
         }
     }
 
+    @ReactMethod
+    fun consumeAdherenceEvents(promise: Promise) {
+        try {
+            val raw = AerionAlarmStore.consumeAdherenceEvents(reactCtx.applicationContext)
+            promise.resolve(raw)
+        } catch (_: Exception) {
+            promise.resolve("[]")
+        }
+    }
+
+    @ReactMethod
+    fun getThreeDayAlarmHistory(promise: Promise) {
+        try {
+            promise.resolve(AerionAlarmStore.getThreeDayHistory(reactCtx.applicationContext))
+        } catch (_: Exception) {
+            promise.resolve("[]")
+        }
+    }
+
+    @ReactMethod
+    fun isDeviceLocationEnabled(promise: Promise) {
+        try {
+            val lm = reactCtx.getSystemService(Context.LOCATION_SERVICE) as? android.location.LocationManager
+            val enabled = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                lm?.isLocationEnabled == true
+            } else {
+                @Suppress("DEPRECATION")
+                val mode = Settings.Secure.getInt(
+                    reactCtx.contentResolver,
+                    Settings.Secure.LOCATION_MODE,
+                    Settings.Secure.LOCATION_MODE_OFF,
+                )
+                mode != Settings.Secure.LOCATION_MODE_OFF
+            }
+            promise.resolve(enabled)
+        } catch (_: Exception) {
+            promise.resolve(true)
+        }
+    }
+
     private fun parseItem(map: ReadableMap): StoredAlarmItem? {
         val id = if (map.hasKey("id")) map.getString("id")?.trim() else null
         if (id.isNullOrEmpty()) return null
@@ -212,10 +252,7 @@ class AerionAlarmModule(private val reactCtx: ReactApplicationContext) :
             if (map.hasKey("dosageType")) map.getString("dosageType") ?: "Reminder" else "Reminder"
         val time = if (map.hasKey("time")) map.getString("time") ?: "08:00" else "08:00"
         val isEnabled = if (map.hasKey("isEnabled")) map.getBoolean("isEnabled") else true
-        val reminderTypeRaw =
-            if (map.hasKey("reminderType")) map.getString("reminderType") ?: "alarm" else "alarm"
-        val reminderType =
-            if (reminderTypeRaw == "notification") "notification" else "alarm"
+        val reminderType = "alarm"
         val repeatModeRaw =
             if (map.hasKey("repeatMode")) map.getString("repeatMode") ?: "daily" else "daily"
         val repeatMode = when (repeatModeRaw) {

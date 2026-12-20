@@ -305,9 +305,8 @@ export function CompleteProfileScreen({navigation}: Props) {
                     2. Country, State, City
                   </Text>
                   <Text style={styles.questionHelper}>
-                    Only your selected Country, State, and City are saved in
-                    your protected Firebase profile when you finish setup. Raw
-                    GPS coordinates are never stored in Firebase.
+                    Your selected Country, State, and City are used to show
+                    local air quality for you and your caregivers.
                   </Text>
                   <LocationSelector
                     value={location}

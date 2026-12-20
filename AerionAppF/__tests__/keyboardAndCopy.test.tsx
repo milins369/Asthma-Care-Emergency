@@ -73,11 +73,8 @@ describe('Caregiver copy, Splash thick Aerion, Keyboard handling, and About Us l
     const splashTitleUnit = tree.root.findByProps({
       testID: 'splash-brand-title',
     });
-    const textChildren = splashTitleUnit.findAllByType(Text);
-    expect(textChildren.length).toBeGreaterThan(1);
-    const flatTitleStyle = StyleSheet.flatten(textChildren[0].props.style);
-    expect(flatTitleStyle.fontFamily).toBe(FONT_FAMILIES.title);
-    expect(flatTitleStyle.fontWeight).toBeUndefined();
+    // Splash now uses the exact extracted logo wordmark image (zero text congestion)
+    expect(splashTitleUnit.props.accessibilityLabel).toBe('Aerion');
 
     await ReactTestRenderer.act(async () => {
       jest.advanceTimersByTime(2800);
@@ -185,10 +182,12 @@ describe('Caregiver copy, Splash thick Aerion, Keyboard handling, and About Us l
       );
     });
     const allText = collectAllText(tree);
-    expect(allText).toContain('www.linkedin.com/in/nevilpatel90');
-    expect(allText).toContain('https://github.com/NevilPatel-31');
-    expect(allText).toContain('https://www.linkedin.com/in/milin-shahh');
-    expect(allText).toContain('https://github.com/milins369');
+    expect(allText).toContain('LinkedIn');
+    expect(allText).toContain('Github');
+    expect(allText).not.toContain('www.linkedin.com/in/nevilpatel90');
+    expect(allText).not.toContain('https://github.com/NevilPatel-31');
+    expect(allText).not.toContain('https://www.linkedin.com/in/milin-shahh');
+    expect(allText).not.toContain('https://github.com/milins369');
   });
 
   test('adjusts Android keyboard inset dynamically on screens and AnimatedPopupModal', async () => {

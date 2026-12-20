@@ -80,7 +80,7 @@ const locationModalStyles = StyleSheet.create({
   },
   errorBannerText: {
     flex: 1,
-    fontFamily: 'AdobeClean-Regular',
+    fontFamily: 'AmazonEmber-Bold',
     fontSize: 12,
     color: '#1A1C1E',
   },
@@ -282,12 +282,7 @@ export function HomeScreen({navigation, route}: Props) {
     if (tab === 'Medications') {
       navigation.navigate('Medications');
     } else if (tab === 'Tab2') {
-      navigation.navigate('PlaceholderTab', {
-        tabNumber: 2,
-        title: 'Respiratory Vitals',
-        subtitle:
-          'Peak flow readings and daily breathing trends will appear here.',
-      });
+      navigation.navigate('Wearable');
     } else if (tab === 'Tab3') {
       navigation.navigate('Breathwork');
     } else {

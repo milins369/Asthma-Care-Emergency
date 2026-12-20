@@ -152,9 +152,8 @@ export function DashboardTopBar({
           />
           <BrandWordmark
             inline
-            size={32}
-            lineHeight={38}
-            strokeWeight={0.75}
+            size={26}
+            lineHeight={31}
           />
         </AnimatedPressable>
 

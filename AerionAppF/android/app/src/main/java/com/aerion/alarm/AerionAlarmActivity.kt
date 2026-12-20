@@ -96,7 +96,7 @@ class AerionAlarmActivity : Activity() {
         notifId: Int,
     ): View {
         val emberBold = loadFont("AmazonEmber-Bold.ttf", Typeface.DEFAULT_BOLD)
-        val adobeRegular = loadFont("AdobeClean-Regular.ttf", Typeface.SANS_SERIF)
+        val adobeRegular = loadFont("AmazonEmber-Bold.ttf", Typeface.DEFAULT_BOLD)
 
         // Aerion AQI-style soft pastel Air-Blue ambient gradient background
         val rootBg = GradientDrawable(

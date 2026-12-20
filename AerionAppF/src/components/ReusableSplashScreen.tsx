@@ -85,6 +85,8 @@ export function useScreenExit() {
   return useContext(ScreenExitContext);
 }
 
+const INTRO_WORDMARK_WHITE = require('../../assets/aerion_wordmark_white.png');
+const INTRO_WORDMARK_ASPECT = 859 / 218;
 const SPLASH_CURVE = Easing.bezier(0.22, 1, 0.36, 1);
 const EXIT_CURVE = Easing.in(Easing.ease);
 
@@ -168,61 +170,39 @@ function colorWithAlpha(color: string, alpha: number): string {
 export function ReusableSplashScreen({
   logo,
   title,
-  tagline,
-  colors,
-  holdDuration = DEFAULT_HOLD_UNTIL_MS,
-  logoRounded = true,
-  logoTintColor,
-  logoSize = 112,
-  transparentBackground = false,
+  holdDuration = 2380,
+  logoSize = 84,
   exitOpacityTo = 0,
-  exitTranslateYTo = EXIT_TRANSLATE_Y,
   onFinish,
   testID = 'reusable-splash-screen',
 }: ReusableSplashScreenProps) {
-  const rawId = useId();
-  const safeId = rawId.replace(/[^a-zA-Z0-9_-]/g, '');
-  const glowGradId = `splash-radial-glow-${safeId}`;
+  const containerOpacity = useRef(new Animated.Value(1)).current;
+  const lineOpacity = useRef(new Animated.Value(0)).current;
+  const lineScaleY = useRef(new Animated.Value(0.1)).current;
 
-  const opacity = useRef(new Animated.Value(0)).current;
-  const ringOpacity = useRef(new Animated.Value(1)).current;
-  const scale = useRef(new Animated.Value(ENTRY_SCALE_START)).current;
-  const translateY = useRef(new Animated.Value(0)).current;
+  const leftX = useRef(new Animated.Value(-135)).current;
+  const leftScale = useRef(new Animated.Value(1.52)).current;
+  const leftOpacity = useRef(new Animated.Value(0)).current;
+  const leftGhost1X = useRef(new Animated.Value(-195)).current;
+  const leftGhost2X = useRef(new Animated.Value(-245)).current;
+  const ghostOpacity = useRef(new Animated.Value(0)).current;
+
+  const rightX = useRef(new Animated.Value(135)).current;
+  const rightScale = useRef(new Animated.Value(1.42)).current;
+  const rightOpacity = useRef(new Animated.Value(0)).current;
+  const rightGhost1X = useRef(new Animated.Value(195)).current;
+  const rightGhost2X = useRef(new Animated.Value(245)).current;
+
+  const lockupScale = useRef(new Animated.Value(1.04)).current;
 
   const onFinishRef = useRef(onFinish);
   onFinishRef.current = onFinish;
-
-  const darkTheme = useMemo(
-    () => isDarkColor(colors.background),
-    [colors.background],
-  );
-
-  const rings = useMemo(
-    () => [
-      {
-        size: 344,
-        borderColor: colorWithAlpha(colors.primary, darkTheme ? 0.14 : 0.11),
-        fillColor: colorWithAlpha(colors.primary, darkTheme ? 0.04 : 0.025),
-      },
-      {
-        size: 272,
-        borderColor: colorWithAlpha(colors.primary, darkTheme ? 0.2 : 0.16),
-        fillColor: colorWithAlpha(colors.primary, darkTheme ? 0.06 : 0.035),
-      },
-      {
-        size: 204,
-        borderColor: colorWithAlpha(colors.primary, darkTheme ? 0.28 : 0.22),
-        fillColor: colorWithAlpha(colors.primary, darkTheme ? 0.08 : 0.05),
-      },
-    ],
-    [colors.primary, darkTheme],
-  );
 
   useEffect(() => {
     let mounted = true;
     let holdTimer: ReturnType<typeof setTimeout> | null = null;
     let safetyTimer: ReturnType<typeof setTimeout> | null = null;
-    let entryAnim: Animated.CompositeAnimation | null = null;
+    let seqAnim: Animated.CompositeAnimation | null = null;
     let exitAnim: Animated.CompositeAnimation | null = null;
     let finishedCalled = false;
 
@@ -234,7 +214,7 @@ export function ReusableSplashScreen({
       onFinishRef.current();
     };
 
-    const runSequence = async () => {
+    const run = async () => {
       let reduced = false;
       try {
         reduced = Boolean(await AccessibilityInfo.isReduceMotionEnabled());
@@ -244,77 +224,149 @@ export function ReusableSplashScreen({
       if (!mounted) {
         return;
       }
-
       if (reduced) {
-        opacity.setValue(1);
-        ringOpacity.setValue(1);
-        scale.setValue(1);
-        translateY.setValue(0);
-        holdTimer = setTimeout(
-          completeSplash,
-          Math.min(Math.max(0, holdDuration), REDUCED_HOLD_MS),
-        );
+        leftX.setValue(0);
+        leftScale.setValue(1);
+        leftOpacity.setValue(1);
+        rightX.setValue(0);
+        rightScale.setValue(1);
+        rightOpacity.setValue(1);
+        lockupScale.setValue(1);
+        holdTimer = setTimeout(completeSplash, REDUCED_HOLD_MS);
         return;
       }
 
-      opacity.setValue(0);
-      ringOpacity.setValue(1);
-      scale.setValue(ENTRY_SCALE_START);
-      translateY.setValue(0);
+      const introEase = Easing.bezier(0.18, 0.92, 0.24, 1);
 
-      entryAnim = Animated.parallel([
-        Animated.timing(opacity, {
+      seqAnim = Animated.parallel([
+        // Center vertical white glint line appears briefly then dissolves cleanly
+        Animated.sequence([
+          Animated.parallel([
+            Animated.timing(lineOpacity, {
+              toValue: 0.88,
+              duration: 190,
+              easing: Easing.out(Easing.ease),
+              useNativeDriver: true,
+            }),
+            Animated.timing(lineScaleY, {
+              toValue: 1,
+              duration: 380,
+              easing: introEase,
+              useNativeDriver: true,
+            }),
+          ]),
+          Animated.delay(360),
+          Animated.timing(lineOpacity, {
+            toValue: 0,
+            duration: 280,
+            easing: Easing.in(Easing.ease),
+            useNativeDriver: true,
+          }),
+        ]),
+        // Monochrome white ghost trail pulse (zero color burst!)
+        Animated.sequence([
+          Animated.timing(ghostOpacity, {
+            toValue: 1,
+            duration: 220,
+            useNativeDriver: true,
+          }),
+          Animated.delay(260),
+          Animated.timing(ghostOpacity, {
+            toValue: 0,
+            duration: 460,
+            easing: Easing.out(Easing.cubic),
+            useNativeDriver: true,
+          }),
+        ]),
+        // Left logo glides in to center lockup
+        Animated.timing(leftOpacity, {
           toValue: 1,
-          duration: ENTRY_DURATION_MS,
-          easing: SPLASH_CURVE,
+          duration: 340,
           useNativeDriver: true,
         }),
-        Animated.timing(scale, {
+        Animated.timing(leftX, {
+          toValue: 0,
+          duration: 980,
+          easing: introEase,
+          useNativeDriver: true,
+        }),
+        Animated.timing(leftScale, {
           toValue: 1,
-          duration: ENTRY_DURATION_MS,
-          easing: SPLASH_CURVE,
+          duration: 1020,
+          easing: introEase,
+          useNativeDriver: true,
+        }),
+        Animated.timing(leftGhost1X, {
+          toValue: 0,
+          duration: 1020,
+          easing: introEase,
+          useNativeDriver: true,
+        }),
+        Animated.timing(leftGhost2X, {
+          toValue: 0,
+          duration: 1090,
+          easing: introEase,
+          useNativeDriver: true,
+        }),
+        // Right wordmark glides in to center lockup
+        Animated.timing(rightOpacity, {
+          toValue: 1,
+          duration: 360,
+          useNativeDriver: true,
+        }),
+        Animated.timing(rightX, {
+          toValue: 0,
+          duration: 980,
+          easing: introEase,
+          useNativeDriver: true,
+        }),
+        Animated.timing(rightScale, {
+          toValue: 1,
+          duration: 1020,
+          easing: introEase,
+          useNativeDriver: true,
+        }),
+        Animated.timing(rightGhost1X, {
+          toValue: 0,
+          duration: 1020,
+          easing: introEase,
+          useNativeDriver: true,
+        }),
+        Animated.timing(rightGhost2X, {
+          toValue: 0,
+          duration: 1090,
+          easing: introEase,
+          useNativeDriver: true,
+        }),
+        Animated.timing(lockupScale, {
+          toValue: 1,
+          duration: 1180,
+          easing: introEase,
           useNativeDriver: true,
         }),
       ]);
-      entryAnim.start();
+      seqAnim.start();
 
-      const exitStartDelay = Math.max(ENTRY_DURATION_MS, holdDuration);
       holdTimer = setTimeout(() => {
         if (!mounted) {
           return;
         }
-        exitAnim = Animated.parallel([
-          Animated.timing(ringOpacity, {
-            toValue: 0,
-            duration: Math.round(EXIT_DURATION_MS * 0.85),
-            easing: EXIT_CURVE,
-            useNativeDriver: true,
-          }),
-          Animated.timing(opacity, {
-            toValue: exitOpacityTo,
-            duration: EXIT_DURATION_MS,
-            easing: EXIT_CURVE,
-            useNativeDriver: true,
-          }),
-          Animated.timing(translateY, {
-            toValue: exitTranslateYTo,
-            duration: EXIT_DURATION_MS,
-            easing: EXIT_CURVE,
-            useNativeDriver: true,
-          }),
-        ]);
+        exitAnim = Animated.timing(containerOpacity, {
+          toValue: exitOpacityTo,
+          duration: 280,
+          easing: EXIT_CURVE,
+          useNativeDriver: true,
+        });
         exitAnim.start(({finished}) => {
           if (finished) {
             completeSplash();
           }
         });
-
-        // Safety fallback if native driver callback is delayed under heavy load
-        safetyTimer = setTimeout(completeSplash, EXIT_DURATION_MS + 32);
-      }, exitStartDelay);
+        safetyTimer = setTimeout(completeSplash, 340);
+      }, Math.max(1500, holdDuration));
     };
 
-    runSequence();
+    run();
 
     return () => {
       mounted = false;
@@ -324,163 +376,142 @@ export function ReusableSplashScreen({
       if (safetyTimer) {
         clearTimeout(safetyTimer);
       }
-      entryAnim?.stop();
+      seqAnim?.stop();
       exitAnim?.stop();
     };
   }, [
     holdDuration,
-    opacity,
-    ringOpacity,
-    scale,
-    translateY,
     exitOpacityTo,
-    exitTranslateYTo,
+    containerOpacity,
+    lineOpacity,
+    lineScaleY,
+    leftX,
+    leftScale,
+    leftOpacity,
+    leftGhost1X,
+    leftGhost2X,
+    rightX,
+    rightScale,
+    rightOpacity,
+    rightGhost1X,
+    rightGhost2X,
+    ghostOpacity,
+    lockupScale,
   ]);
 
-  const trimmedTagline = tagline?.trim();
-  const isAerionBrand = title.trim().toLowerCase() === 'aerion';
-  const resolvedLogoBorderRadius = logoRounded ? logoSize / 2 : 0;
+  const wordmarkText = title.trim().toLowerCase() === 'aerion' ? 'Aerion' : title;
+  const wordH = 38;
+  const wordW = Math.round(wordH * INTRO_WORDMARK_ASPECT);
 
   return (
-    <SafeAreaView
+    <Animated.View
       style={[
-        styles.root,
-        transparentBackground
-          ? styles.rootTransparent
-          : {backgroundColor: colors.background},
+        styles.introBlackRoot,
+        {opacity: containerOpacity},
       ]}
       testID={testID}>
-      <StatusBar
-        translucent={transparentBackground}
-        barStyle={darkTheme ? 'light-content' : 'dark-content'}
-        backgroundColor={
-          transparentBackground ? 'transparent' : colors.background
-        }
-      />
+      <StatusBar translucent barStyle="light-content" backgroundColor="#000000" />
 
-      {/* Subtle radial glow blending primary tint smoothly into background */}
-      {!transparentBackground ? (
-        <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-          <Svg width="100%" height="100%">
-            <Defs>
-              <RadialGradient id={glowGradId} cx="50%" cy="46%" r="55%">
-                <Stop
-                  offset="0%"
-                  stopColor={colors.primary}
-                  stopOpacity={darkTheme ? '0.24' : '0.20'}
-                />
-                <Stop
-                  offset="45%"
-                  stopColor={colors.primary}
-                  stopOpacity={darkTheme ? '0.09' : '0.07'}
-                />
-                <Stop
-                  offset="100%"
-                  stopColor={colors.background}
-                  stopOpacity="0"
-                />
-              </RadialGradient>
-            </Defs>
-            <Rect width="100%" height="100%" fill={`url(#${glowGradId})`} />
-          </Svg>
-        </View>
-      ) : null}
-
-      {/* Animated Center Content Stack: Concentric Halo Rings + Logo + Title + Optional Tagline */}
       <Animated.View
         style={[
-          styles.centerStack,
-          {
-            opacity,
-            transform: [{scale}, {translateY}],
-          },
+          styles.introLockup,
+          {transform: [{scale: lockupScale}]},
         ]}>
-        <View
-          style={[styles.logoHaloWrap, {width: logoSize, height: logoSize}]}>
-          {rings.map(ring => (
-            <Animated.View
-              key={ring.size}
-              pointerEvents="none"
-              style={[
-                styles.haloRing,
-                {
-                  opacity: ringOpacity,
-                  width: ring.size,
-                  height: ring.size,
-                  borderRadius: ring.size / 2,
-                  borderColor: ring.borderColor,
-                  backgroundColor: ring.fillColor,
-                },
-              ]}
-            />
-          ))}
+        {/* Center thin vertical white glint divider */}
+        <Animated.View
+          pointerEvents="none"
+          style={[
+            styles.introDividerLine,
+            {
+              opacity: lineOpacity,
+              transform: [{scaleY: lineScaleY}],
+            },
+          ]}
+        />
 
-          <View
-            style={[
-              styles.logoFrame,
-              logoRounded ? styles.logoFrameRounded : styles.logoFrameFlat,
-              {
-                width: logoSize,
-                height: logoSize,
-                borderRadius: resolvedLogoBorderRadius,
-                borderColor: colorWithAlpha(colors.primary, 0.92),
-              },
-            ]}>
-            <Image
-              source={logo}
-              fadeDuration={0}
-              resizeMode={logoRounded ? 'cover' : 'contain'}
-              style={styles.logoImage}
-              accessibilityLabel={`${title} logo`}
-            />
-            {logoTintColor ? (
-              <Image
-                source={logo}
-                fadeDuration={0}
-                resizeMode={logoRounded ? 'cover' : 'contain'}
-                style={[
-                  StyleSheet.absoluteFillObject,
-                  {tintColor: logoTintColor},
-                ]}
-                accessibilityElementsHidden
-              />
-            ) : null}
-          </View>
+        {/* Left white silhouette logo + pure white depth trails (no color burst) */}
+        <View style={{width: logoSize, height: logoSize, position: 'relative'}}>
+          <Animated.Image
+            source={logo}
+            fadeDuration={0}
+            resizeMode="contain"
+            style={{
+              position: 'absolute',
+              width: logoSize,
+              height: logoSize,
+              opacity: Animated.multiply(ghostOpacity, 0.14),
+              transform: [{translateX: leftGhost2X}, {scale: leftScale}],
+            }}
+          />
+          <Animated.Image
+            source={logo}
+            fadeDuration={0}
+            resizeMode="contain"
+            style={{
+              position: 'absolute',
+              width: logoSize,
+              height: logoSize,
+              opacity: Animated.multiply(ghostOpacity, 0.28),
+              transform: [{translateX: leftGhost1X}, {scale: leftScale}],
+            }}
+          />
+          <Animated.Image
+            source={logo}
+            fadeDuration={0}
+            resizeMode="contain"
+            accessibilityLabel={`${wordmarkText} logo`}
+            style={{
+              width: logoSize,
+              height: logoSize,
+              opacity: leftOpacity,
+              transform: [{translateX: leftX}, {scale: leftScale}],
+            }}
+          />
         </View>
 
-        {isAerionBrand ? (
-          <BrandWordmark
-            size={48}
-            lineHeight={54}
-            strokeWeight={0.95}
-            color={colors.text}
-            adjustsFontSizeToFit
-            containerStyle={styles.brandWordmarkWrap}
-            testID="splash-brand-title"
+        {/* Right exact logo-extracted white "Aerion" + pure white depth trails */}
+        <View style={{width: wordW, height: wordH, position: 'relative', justifyContent: 'center'}}>
+          <Animated.Image
+            source={INTRO_WORDMARK_WHITE}
+            fadeDuration={0}
+            resizeMode="contain"
+            style={{
+              position: 'absolute',
+              width: wordW,
+              height: wordH,
+              opacity: Animated.multiply(ghostOpacity, 0.12),
+              transform: [{translateX: rightGhost2X}, {scale: rightScale}],
+            }}
           />
-        ) : (
-          <ThickEmberText
-            text={title}
-            size={44}
-            lineHeight={50}
-            strokeWeight={0.85}
-            color={colors.text}
-            baseStyle={TYPOGRAPHY.brandWordmark}
-            adjustsFontSizeToFit
-            containerStyle={styles.brandWordmarkWrap}
-            testID="splash-brand-title"
+          <Animated.Image
+            source={INTRO_WORDMARK_WHITE}
+            fadeDuration={0}
+            resizeMode="contain"
+            style={{
+              position: 'absolute',
+              width: wordW,
+              height: wordH,
+              opacity: Animated.multiply(ghostOpacity, 0.24),
+              transform: [{translateX: rightGhost1X}, {scale: rightScale}],
+            }}
           />
-        )}
-
-        {trimmedTagline ? (
-          <Text
-            style={[styles.tagline, {color: colors.mutedText}]}
-            testID="splash-brand-tagline">
-            {trimmedTagline}
-          </Text>
-        ) : null}
+          <Animated.Image
+            source={INTRO_WORDMARK_WHITE}
+            fadeDuration={0}
+            resizeMode="contain"
+            testID="splash-brand-title"
+            accessibilityRole="header"
+            accessibilityLabel={wordmarkText}
+            style={{
+              width: wordW,
+              height: wordH,
+              opacity: rightOpacity,
+              transform: [{translateX: rightX}, {scale: rightScale}],
+            }}
+          />
+        </View>
       </Animated.View>
-    </SafeAreaView>
+    </Animated.View>
   );
 }
 
@@ -733,6 +764,32 @@ export function ScreenTransitionEntry({
 }
 
 const styles = StyleSheet.create({
+  introBlackRoot: {
+    flex: 1,
+    backgroundColor: '#000000',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  introLockup: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 14,
+  },
+  introDividerLine: {
+    position: 'absolute',
+    width: 1.5,
+    height: 112,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 1,
+  },
+  introWordmark: {
+    fontFamily: FONT_FAMILIES.title,
+    color: '#FFFFFF',
+    letterSpacing: 0.6,
+    lineHeight: 52,
+    includeFontPadding: false,
+  },
   root: {
     flex: 1,
     alignItems: 'center',

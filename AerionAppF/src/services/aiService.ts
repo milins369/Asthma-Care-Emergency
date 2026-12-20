@@ -209,6 +209,145 @@ export async function sendVoiceTurn(input: {
   return (await res.json()) as VoiceTurnResponse;
 }
 
+export async function abandonVoiceSession(input: {
+  sessionId: string;
+  patientId: string;
+  reason?: string;
+  wavPath?: string;
+}): Promise<{saved: boolean; partial_audio_saved: boolean}> {
+  if (!input.sessionId) {
+    return {saved: false, partial_audio_saved: false};
+  }
+  const patient_id = assertSixDigitPatientId(input.patientId);
+  const baseUrl = await getAiBackendBaseUrl();
+  const formData = new FormData();
+  formData.append('patient_id', patient_id);
+  formData.append('reason', input.reason || 'user_exit');
+  if (input.wavPath && input.wavPath.trim()) {
+    const normalizedUri = input.wavPath.startsWith('file://')
+      ? input.wavPath
+      : `file://${input.wavPath}`;
+    formData.append('audio', {
+      uri: normalizedUri,
+      type: 'audio/wav',
+      name: 'partial.wav',
+    } as unknown as Blob);
+  }
+
+  const res = await fetchWithTimeout(
+    `${baseUrl}/voice/${encodeURIComponent(input.sessionId)}/abandon`,
+    {
+      method: 'POST',
+      body: formData,
+    },
+    VOICE_TIMEOUT_MS,
+  );
+  if (!res.ok) {
+    const detail = await readErrorDetail(
+      res,
+      'Could not save incomplete voice recording.',
+    );
+    throw new Error(detail);
+  }
+  return (await res.json()) as {saved: boolean; partial_audio_saved: boolean};
+}
+
+export interface WearableAlertApiResponse {
+  success: boolean;
+  patient_id: string;
+  device: string;
+  alerts_detected: number;
+  events_published: number;
+  events: Array<Record<string, unknown>>;
+  publish_errors: string[];
+}
+
+export async function sendWearableAlertReading(input: {
+  patientId: string;
+  device: string;
+  deviceModel?: string;
+  bpm?: number | null;
+  spo2?: number | null;
+  timestamp?: string;
+}): Promise<WearableAlertApiResponse> {
+  const patient_id = assertSixDigitPatientId(input.patientId);
+  const baseUrl = await getAiBackendBaseUrl();
+  const res = await fetchWithTimeout(
+    `${baseUrl}/wearable/readings`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({
+        patient_id,
+        device: input.device,
+        device_model: input.deviceModel ?? '',
+        bpm: input.bpm ?? null,
+        spo2: input.spo2 ?? null,
+        timestamp: input.timestamp ?? new Date().toISOString(),
+      }),
+    },
+    HEALTH_TIMEOUT_MS + 6000,
+  );
+  if (!res.ok) {
+    const detail = await readErrorDetail(
+      res,
+      'Failed to send wearable alert to server.',
+    );
+    throw new Error(detail);
+  }
+  return (await res.json()) as WearableAlertApiResponse;
+}
+
+export async function recordMedicationAdherenceApi(input: {
+  id: string;
+  patientId: string;
+  medicationId: string;
+  medicationName: string;
+  dosageType?: string;
+  scheduledTime?: string;
+  scheduledDate?: string;
+  action: 'taken' | 'missed' | 'snoozed';
+  onTime: boolean;
+  delayMinutes?: number;
+  completedAt: string;
+  source?: string;
+}): Promise<{saved: boolean; eventbridge_called: boolean}> {
+  const patient_id = assertSixDigitPatientId(input.patientId);
+  const baseUrl = await getAiBackendBaseUrl();
+  const res = await fetchWithTimeout(
+    `${baseUrl}/medications/adherence`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({
+        id: input.id,
+        patient_id,
+        medication_id: input.medicationId,
+        medication_name: input.medicationName,
+        dosage_type: input.dosageType ?? '',
+        scheduled_time: input.scheduledTime ?? '',
+        scheduled_date: input.scheduledDate ?? '',
+        action: input.action,
+        on_time: input.onTime,
+        delay_minutes: input.delayMinutes ?? null,
+        completed_at: input.completedAt,
+        source: input.source ?? 'app',
+      }),
+    },
+    HEALTH_TIMEOUT_MS + 4000,
+  );
+  if (!res.ok) {
+    throw new Error('Could not sync medication adherence.');
+  }
+  return (await res.json()) as {saved: boolean; eventbridge_called: boolean};
+}
+
 export async function cancelVoiceSession(sessionId: string): Promise<void> {
   if (!sessionId) {
     return;
