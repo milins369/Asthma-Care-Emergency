@@ -1,26 +1,95 @@
-# Aerion — Asthma Care & Emergency Companion
+<div align="center">
 
-**Aerion** is a full-stack asthma management and emergency-assistance platform built with a **React Native (`0.79.2`, TypeScript)** Android app and a **FastAPI** AI/voice/reporting backend backed by **AWS DynamoDB & S3**, **Firebase Auth/Firestore**, **Google Health Connect**, and **Cloudflare**.
+# Aerion
 
-> **Medical Disclaimer:** Aerion provides wellness tracking, reminders, educational guidance, and supportive summaries. It does not diagnose medical conditions, invent missing health data, or recommend changing prescribed medications. In an emergency, dial emergency services (`112`) immediately.
+### Smart Asthma Care, Real-Time Air Quality & Emergency Companion
+
+*Helping asthma patients breathe easier every day — with proactive air quality alerts, guided breathwork, medication alarms, wearable vitals monitoring, bilingual voice check-ins, and compassionate AI-powered wellness reports.*
+
+<p>
+  <a href="https://aerion-asthma.aerion-live-2026.workers.dev">
+    <img src="https://img.shields.io/badge/Live%20Website-Visit%20Aerion-5B9BD5?style=for-the-badge&logo=cloudflare&logoColor=white" alt="Live Website" />
+  </a>
+  <a href="https://stores-pottery-finished-mtv.trycloudflare.com/Aerion-release.apk">
+    <img src="https://img.shields.io/badge/Download-Android%20APK-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Download Android APK" />
+  </a>
+  <a href="https://github.com/NevilPatel-31/Aerion-web-download">
+    <img src="https://img.shields.io/badge/Website%20Repo-GitHub-181717?style=for-the-badge&logo=github&logoColor=white" alt="Website Repository" />
+  </a>
+</p>
+
+<p>
+  <img src="https://img.shields.io/badge/React%20Native-0.79.2-61DAFB?style=flat-square&logo=react&logoColor=black" alt="React Native" />
+  <img src="https://img.shields.io/badge/TypeScript-5.x-3178C6?style=flat-square&logo=typescript&logoColor=white" alt="TypeScript" />
+  <img src="https://img.shields.io/badge/FastAPI-Python%203.12-009688?style=flat-square&logo=fastapi&logoColor=white" alt="FastAPI" />
+  <img src="https://img.shields.io/badge/AWS-DynamoDB%20%26%20S3-FF9900?style=flat-square&logo=amazonaws&logoColor=white" alt="AWS" />
+  <img src="https://img.shields.io/badge/Firebase-Auth%20%26%20Firestore-FFCA28?style=flat-square&logo=firebase&logoColor=black" alt="Firebase" />
+  <img src="https://img.shields.io/badge/Docker-Ready-2496ED?style=flat-square&logo=docker&logoColor=white" alt="Docker" />
+</p>
+
+</div>
 
 ---
 
-## Key Features
+## Quick Links
 
-### Patient App (`AerionAppF`)
-- **Live Air Quality Index (AQI):** Foreground approximate location detection (with GPS, Android LocationManager, IP, and saved-city fallbacks), cached instant hydration, pollutant breakdown, forecast, and destination AQI checker.
-- **Swipe-Up Emergency SOS:** Elevated center dock orb with tactile swipe-to-mid-screen confirmation modal, direct `112` dialing, and one-tap caregiver calling.
-- **Medication & Inhaler Alarms:** Exact local Android alarm notifications (`@notifee/react-native` + native alarm sound service) with repeat schedules (`Single` / `Daily` / `Weekly`). Doses are marked **Taken** directly from the ringing alarm notification (read-only status in the listing) and synced for daily adherence tracking.
-- **Smartwatch / Fitness Belt Monitoring:** Connects to Health Connect-compatible brands (Samsung, Google, Garmin, Amazfit, Titan, Fastrack, Redmi, Realme, OnePlus, and others) to display Heart Rate range graphs and SpO₂ readings with exact reading timestamps and threshold alerting.
-- **Guided Breathwork (EN / हिंदी):** Calm asthma-friendly `1:2` inhale/exhale pacing (`Moderate: 2.5s / 5s`, `Slow: 3.5s / 7s`) with duration options (`10`, `20`, `45` min) and voice cues.
-- **Asthma FAQs Assistant:** Fast, grounded Q&A backed by Aerion's S3 asthma guide with automatic sanitization (no raw filenames, URLs, chunks, or citations exposed) and off-topic filtering.
-- **Aerion Voice Check-In:** Bilingual Hindi/English spoken check-in powered by `sherpa-onnx` ASR and `piper-tts` voices (enforced limit of `2` sessions per calendar date, partial session persistence on exit).
-- **24-Hour Wellness Reports (EN + हिंदी):** Single unified report card analyzing recorded triggers, AQI, medication adherence, breathwork (`12 AM – 12 AM`), FAQ questions, voice check-ins, and wearable alerts (omitted automatically when no watch data/alerts exist). Generates English first, translates **every** field 1:1 into Hindi, respects a 24-hour cooldown, and shows a supportive first-day snapshot during the first 24 hours after install.
-- **Check Your Inhaler:** Educational overview plus embedded video guides for Metered-Dose Inhalers (MDI), Spacers, and Dry Powder Inhalers (DPI).
-- **Caregiver Linking & Dashboard:** Patients can register up to 4 caregivers, each with a unique 9-character Patient Link Code. Caregivers view the patient's live AQI, blood group, active alarms, and 24-hour wellness report addressed directly by patient name.
-- **Balanced Light & Dark Mode:** Persistent theme (`@aerion_theme`) toggled via a one-tap circular Moon/Sun button in the side drawer with an expanding circular reveal transition, elevated charcoal surfaces (`#121417` → `#30353D`), WCAG-safe contrast, and dark-safe AQI palettes.
+| Resource | Link |
+| --- | --- |
+| **Live Website** | [aerion-asthma.aerion-live-2026.workers.dev](https://aerion-asthma.aerion-live-2026.workers.dev) |
+| **Android App (APK Download)** | [Download Aerion Release APK](https://stores-pottery-finished-mtv.trycloudflare.com/Aerion-release.apk) |
+| **Website Repository** | [NevilPatel-31/Aerion-web-download](https://github.com/NevilPatel-31/Aerion-web-download) |
 
+---
+
+## Why Aerion?
+
+Managing asthma means juggling shifting air quality, daily inhalers, nighttime symptoms, unexpected triggers, and emergency readiness — often spread across disconnected apps.
+
+**Aerion** brings everything together in one calm, fast, portrait-first mobile companion designed for **both patients and their caregivers**, supporting **English and Hindi (`हिंदी`)** and featuring a balanced **Light & Dark Mode** experience.
+
+---
+
+## Core Features
+
+### For Patients
+
+- **Real-Time Air Quality Index (AQI)**  
+  Automatically monitors local air quality using approximate foreground location, displays pollutant breakdowns (`PM2.5`, `PM10`, `O₃`, `NO₂`, `SO₂`), forecasts upcoming days, and includes a **Destination AQI Checker** so patients can plan travel safely around triggers.
+
+- **One-Swipe Emergency SOS**  
+  An elevated center **SOS** orb in the navigation dock triggers an immediate confirmation dialog with one-tap emergency calling (`112`) and quick-dial access to registered caregivers.
+
+- **Medication & Inhaler Alarms**  
+  Reliable, exact Android alarms (`Single`, `Daily`, or `Weekly`) for rescue inhalers, controllers, nebulizers, tablets, and nasal sprays. Doses are confirmed directly from the ringing alarm notification (`Mark Taken`) to accurately track daily adherence.
+
+- **Smartwatch & Fitness Belt Monitoring (Health Connect)**  
+  Integrates with Google Health Connect-compatible wearables — including Samsung, Google, Garmin, Amazfit, Titan, Fastrack, Redmi, Realme, and OnePlus — to chart Heart Rate ranges and SpO₂ readings with exact reading timestamps and proactive threshold alerts.
+
+- **Guided Breathwork (`EN` / `हिंदी`)**  
+  Calming asthma-friendly `1:2` inhale-to-exhale guided meditation sessions in **Moderate** (`2.5s / 5s`) and **Slow** (`3.5s / 7s`) paces for `10`, `20`, or `45` minutes, with spoken guidance cues in English and Hindi.
+
+- **Instant Asthma FAQs Assistant**  
+  Conversational, grounded asthma Q&A powered by a curated knowledge base — answering patient doubts cleanly and politely declining off-topic questions.
+
+- **Bilingual AI Voice Check-In (`EN` / `हिंदी`)**  
+  A calm, hands-free spoken check-in experience powered by speech recognition and natural neural voice synthesis (`sherpa-onnx` + `Piper TTS`), allowing up to two structured daily check-ins to capture symptoms, triggers, sleep quality, and medication usage.
+
+- **Compassionate 24-Hour Wellness Reports (`EN` + `हिंदी`)**  
+  Generates an uplifting, fact-grounded daily report inside a single unified frosted card — covering triggers, AQI exposure, medication adherence, breathwork, FAQ questions, voice check-in notes, and wearable alerts — with full 1:1 English-to-Hindi translation.
+
+- **Check Your Inhaler**  
+  Evidence-based inhaler technique overview paired with embedded step-by-step video guides for **Metered-Dose Inhalers (MDI)**, **MDI with Spacer**, and **Dry Powder Inhalers (DPI)**.
+
+- **Thoughtful Design & Dark Mode**  
+  Clean typography (`Amazon Ember`), smooth low-latency transitions, and a persistent **Light / Dark Mode** toggle with an expanding circular reveal animation.
+
+### For Caregivers
+
+- **Seamless Patient Linking**  
+  Patients can register up to **4 trusted caregivers**, each receiving a unique 9-character **Patient Link Code** for instant read-access onboarding.
+
+- **Dedicated Caregiver Dashboard**  
+  Monitor the patient's live local AQI, blood group, active medication alarms, and full 24-hour wellness reports (in English or Hindi) from a dedicated caregiver experience.
 
 ---
 
@@ -28,154 +97,75 @@
 
 ```mermaid
 flowchart LR
-  App["Aerion Android App (React Native)"] -->|"HTTPS / AQI"| Proxy["Cloudflare Worker AQI Proxy"]
-  App -->|"Auth & Profiles"| FB["Firebase Auth + Firestore"]
+  App["Aerion Android App (React Native)"] -->|"HTTPS / AQI"| Worker["Cloudflare Worker AQI Proxy"]
+  App -->|"Auth & Profiles"| Firebase["Firebase Auth & Firestore"]
   App -->|"HR & SpO2"| HC["Google Health Connect"]
-  App -->|"HTTPS (Cloudflare Tunnel)"| API["aerion_ai_api.py (FastAPI + Docker)"]
-  API -->|"FAQ Guide & Audio"| S3["AWS S3"]
-  API -->|"Activities & Alerts"| DDB["AWS DynamoDB"]
-  API -->|"Reports & Cache"| SQL["SQLite (/app/data/aerion_internal.db)"]
-  API -->|"LLM / Backup"| LLM["OpenRouter / Google AI Studio (Gemini)"]
-  API -->|"Local ASR & TTS"| Voice["sherpa-onnx + Piper TTS"]
+  App -->|"HTTPS API"| Backend["FastAPI AI & Voice Backend"]
+  Backend -->|"Knowledge Base & Audio"| S3["AWS S3"]
+  Backend -->|"Activities & Alerts"| DDB["AWS DynamoDB"]
+  Backend -->|"Reports & Sync"| Store["Persistent SQLite Store"]
+  Backend -->|"LLM Summaries"| LLM["OpenRouter / Google AI Studio"]
+  Backend -->|"Bilingual Speech"| Speech["sherpa-onnx & Piper TTS"]
 ```
 
 ---
 
-## Repository Structure
+## Tech Stack
 
-```text
-Asthma-Care-Emergency/
-├── AerionAppF/                          # React Native 0.79.2 (TypeScript) Android app
-│   ├── src/
-│   │   ├── components/                  # Bottom dock, SOS orb, SideDrawer, AQI card, modals, pickers
-│   │   ├── config/                      # Firebase & backend endpoint config
-│   │   ├── context/                     # AppContext (auth, AQI, alarms, location)
-│   │   ├── navigation/                  # AppNavigator & route caching
-│   │   ├── screens/                     # Home, Wearable, Breathwork, Medications, FAQs, Voice, Report, Caregiver...
-│   │   ├── services/                    # AI, AQI, location, alarms, wearables, Firebase, report history
-│   │   ├── theme/                       # LIGHT/DARK color tokens, ThemeContext, motion, typography
-│   │   └── utils/                       # Validation, AQI helpers, location matching
-│   ├── cloudflare-worker/               # Cloudflare Worker AQI proxy
-│   ├── android/                         # Native Android project (Health Connect, video view, alarms)
-│   └── __tests__/                       # Jest unit & component tests
-├── aerion_ai_api.py                     # Primary FastAPI bridge (FAQ, Voice, Wearable, Adherence, Reports)
-├── aerion_dynamodb.py                   # DynamoDB activity helpers
-├── chatbot3_with_question_analytics_dynamodb.py  # Grounded S3 RAG + Strands agent module
-├── voicebot_dynamodb.py                 # Offline EN/HI ASR + TTS voicebot module
-├── main.py                              # Standalone Amazon Bedrock historical report API
-├── Dockerfile                           # Production container image for aerion_ai_api.py
-├── docker-compose.yml                   # Runs aerion-api + cloudflared tunnel together
-├── render.yaml                          # Ready-to-use cloud deploy blueprint (Render)
-├── requirements.aerion.txt              # Python dependencies for aerion_ai_api.py
-├── requirements.txt                     # Python dependencies for main.py (Bedrock API)
-├── .env.example                         # Safe environment variable template
-└── start_aerion_hidden.vbs              # Optional hidden local launcher (Windows)
-```
+| Layer | Technologies |
+| --- | --- |
+| **Mobile App** | React Native `0.79.2`, TypeScript, React Navigation, Reanimated, Gesture Handler, SVG, Notifee |
+| **Health & Location** | Google Health Connect, Foreground Location & Reverse Geocoding |
+| **Web & Edge** | Cloudflare Workers (AQI Proxy & Web Download Portal), Cloudflare Tunnel |
+| **Backend API** | Python `3.12`, FastAPI, Uvicorn, Pydantic, Docker & Docker Compose |
+| **AI & Speech** | Strands Agents, OpenRouter, Google AI Studio (Gemini), `sherpa-onnx`, Piper TTS |
+| **Cloud & Auth** | AWS DynamoDB, AWS S3, Amazon Bedrock, Firebase Authentication & Firestore |
 
 ---
 
-## Backend Setup & Deployment
+## How to Install the Android App
 
-### 1. Configure Environment Variables
+1. Open the [**Aerion APK Download Link**](https://stores-pottery-finished-mtv.trycloudflare.com/Aerion-release.apk) on your Android device (or visit the [official download website](https://aerion-asthma.aerion-live-2026.workers.dev)).
+2. Allow **Install unknown apps** if prompted by Android.
+3. Launch **Aerion**, grant approximate foreground location access for local AQI alerts, and sign up as a **Patient** or link with a **Patient Link Code** as a **Caregiver**.
 
-Copy [`.env.example`](.env.example) to `.env` (never commit `.env`):
+---
 
-```powershell
-Copy-Item .env.example .env
-```
+## Running Locally (Developers)
 
-Fill in your values:
-- `AWS_REGION` (default `ap-southeast-2`)
-- `ACTIVITIES_TABLE` (`AerionPatientActivities`)
-- `WEARABLE_TABLE` (`Aerion_Wearable_Alerts`)
-- `ASTHMA_SOURCE` (`s3`)
-- `OPENROUTER_API_KEY` (primary LLM key, optional if using Gemini)
-- `GEMINI_API_KEY` (backup Google AI Studio key from https://aistudio.google.com/app/apikey)
+### Backend (`Docker Compose`)
 
-Ensure your AWS credentials are configured via `~/.aws/credentials` (do not hardcode AWS keys in code or `.env`).
-
-### 2. Run With Docker Compose (Recommended)
-
-Requires **Docker Desktop** running. Existing local `./models` and `./data` folders are mounted into the container so voice models and SQLite history persist across restarts:
-
-```powershell
+```bash
+cp .env.example .env
+# Add your environment configuration values to .env
 docker compose up -d --build
 ```
 
-Check container status and find the generated Cloudflare Tunnel HTTPS URL:
+### Mobile App (`React Native`)
 
-```powershell
-docker compose ps
-docker logs aerion-cloudflared
-```
-
-Copy the `https://<subdomain>.trycloudflare.com` URL into `DEFAULT_AI_BACKEND_URL` in [`AerionAppF/src/config/aiBackendConfig.ts`](AerionAppF/src/config/aiBackendConfig.ts) if the tunnel container is recreated (or switch to a named Cloudflare tunnel for a permanent URL).
-
-> **Cloud hosting:** You can also deploy [`Dockerfile`](Dockerfile) directly to Render, Railway, or Fly.io using [`render.yaml`](render.yaml).
-
-### 3. Run Locally Without Docker
-
-```powershell
-.\.venv\Scripts\python.exe -m pip install -r requirements.aerion.txt
-$env:ASTHMA_SOURCE = "s3"
-$env:AERION_PRELOAD_VOICE = "1"
-$env:WEARABLE_AWS_REGION = "ap-southeast-2"
-.\.venv\Scripts\python.exe -m uvicorn aerion_ai_api:app --host 127.0.0.1 --port 8020
-```
-
-Expose with Cloudflare Tunnel in a second terminal (or launch both hidden via `start_aerion_hidden.vbs`):
-
-```powershell
-cloudflared tunnel --no-autoupdate --url http://127.0.0.1:8020
-```
-
-### Key API Endpoints (`aerion_ai_api.py`)
-
-| Method | Path | Purpose |
-| --- | --- | --- |
-| `GET` | `/health` | Service liveness, S3 KB chunk count, and voice readiness |
-| `POST` | `/chat` | Grounded asthma FAQ answer (with sanitized output and async analytics) |
-| `GET` | `/voice/quota/{patient_id}` | Daily voice check-in usage (`limit: 2` per date) |
-| `POST` | `/voice/start` | Start bilingual voice check-in (`429` when daily limit reached) |
-| `POST` | `/voice/{session_id}/turn` | Process spoken turn WAV & return next audio prompt |
-| `POST` | `/voice/{session_id}/abandon` | Persist partial/interrupted voice session |
-| `POST` | `/wearable/readings` | Evaluate HR/SpO₂ thresholds & forward alerts |
-| `POST` | `/medications/adherence` | Record medication alarm completion |
-| `POST` | `/activities/daily-status` | Record daily medication / breathwork completion flags |
-| `GET` | `/report/{patient_id}` | Fetch cached 24-hour report & cooldown status |
-| `POST` | `/report/generate` | Generate EN report + 1:1 Hindi translation (24h cooldown) |
-| `POST` | `/report/ensure-hindi/{patient_id}` | Translate a cached report completely into Hindi |
-
-
-## Mobile App Setup (`AerionAppF`)
-
-### Install & Run (Android)
-
-```powershell
+```bash
 cd AerionAppF
 npm install
-npx react-native start
 npx react-native run-android
 ```
 
-### Type Check & Tests
+---
 
-```powershell
-cd AerionAppF
-npx tsc --noEmit
-npm test
-```
+## Medical Disclaimer
 
-### Build Release APK (Android)
+Aerion is designed to support asthma self-awareness, daily habit consistency, and emergency readiness. It does **not** diagnose medical conditions, fabricate missing health data, or recommend changes to prescribed medications. Always consult a qualified healthcare professional for medical advice, and call local emergency services (`112`) during a severe asthma attack.
 
-```powershell
-cd AerionAppF\android
-.\gradlew.bat assembleRelease
-```
-
-Output APK: `AerionAppF\android\app\build\outputs\apk\release\app-release.apk`
+---
 
 ## Creators
 
-- **Nevil Patel** — Co-Creator & Engineering · [LinkedIn](https://www.linkedin.com/in/nevilpatel90) · [GitHub](https://github.com/NevilPatel-31)
-- **Milin Shah** — Co-Creator & Engineering · [LinkedIn](https://www.linkedin.com/in/milin-shahh) · [GitHub](https://github.com/milins369)
+<div align="center">
+
+| Creator | Role | Connect |
+| --- | --- | --- |
+| **Nevil Patel** | Co-Creator & Engineering | [LinkedIn](https://www.linkedin.com/in/nevilpatel90) · [GitHub](https://github.com/NevilPatel-31) |
+| **Milin Shah** | Co-Creator & Engineering | [LinkedIn](https://www.linkedin.com/in/milin-shahh) · [GitHub](https://github.com/milins369) |
+
+*Built with care to help people with asthma breathe with greater confidence and peace of mind.*
+
+</div>
