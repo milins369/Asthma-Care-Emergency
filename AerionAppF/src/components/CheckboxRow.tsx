@@ -3,13 +3,14 @@ import React from 'react';
 import {StyleSheet, Text, View} from 'react-native';
 import Animated from 'react-native-reanimated';
 import {
-  COLORS,
   FONT_FAMILIES,
   RADII,
   SPACING,
   TYPOGRAPHY,
   zoomPopEntry,
 } from '../theme/theme';
+import {useTheme} from '../theme/ThemeContext';
+import type {ThemeColors} from '../theme/colors';
 import {AnimatedPressable} from './AnimatedPressable';
 import {PopBadge} from './MotionPrimitives';
 
@@ -32,6 +33,8 @@ export function CheckboxRow({
   radio = false,
   testID,
 }: CheckboxRowProps) {
+  const {colors, isDark} = useTheme();
+  const styles = React.useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   return (
     <AnimatedPressable
       testID={testID}
@@ -58,7 +61,7 @@ export function CheckboxRow({
               />
             ) : (
               <Animated.View entering={zoomPopEntry(0)}>
-                <Check size={13} color={COLORS.white} strokeWidth={2.8} />
+                <Check size={13} color={isDark ? '#1A1D21' : colors.white} strokeWidth={2.8} />
               </Animated.View>
             )
           ) : null}
@@ -87,6 +90,8 @@ export function TriggerPillChip({
   onPress,
   testID,
 }: TriggerPillChipProps) {
+  const {colors, isDark} = useTheme();
+  const styles = React.useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   return (
     <PopBadge activeKey={selected}>
       <AnimatedPressable
@@ -102,7 +107,7 @@ export function TriggerPillChip({
         accessibilityState={{checked: selected}}>
         {selected ? (
           <Animated.View entering={zoomPopEntry(0)} style={styles.chipCheckDot}>
-            <Check size={11} color={COLORS.white} strokeWidth={2.8} />
+            <Check size={11} color={isDark ? '#1A1D21' : colors.white} strokeWidth={2.8} />
           </Animated.View>
         ) : null}
         <Text style={[styles.chipText, selected && styles.chipTextSelected]}>
@@ -113,7 +118,7 @@ export function TriggerPillChip({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors, isDark: boolean) => StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -123,10 +128,10 @@ const styles = StyleSheet.create({
     marginBottom: SPACING.sm,
   },
   rowChecked: {
-    backgroundColor: COLORS.tonalBlue,
+    backgroundColor: colors.tonalBlue,
   },
   rowUnchecked: {
-    backgroundColor: COLORS.tonalNeutral,
+    backgroundColor: colors.tonalNeutral,
   },
   dotIndicator: {
     width: 22,
@@ -142,7 +147,7 @@ const styles = StyleSheet.create({
     borderRadius: 11,
   },
   indicatorActive: {
-    backgroundColor: COLORS.black,
+    backgroundColor: colors.black,
   },
   indicatorIdle: {
     backgroundColor: 'rgba(255, 255, 255, 0.78)',
@@ -151,16 +156,16 @@ const styles = StyleSheet.create({
     width: 8,
     height: 8,
     borderRadius: 4,
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.white,
   },
   label: {
     ...TYPOGRAPHY.body,
-    color: COLORS.textSecondary,
+    color: colors.textSecondary,
     flex: 1,
   },
   labelChecked: {
     fontFamily: FONT_FAMILIES.title,
-    color: COLORS.black,
+    color: colors.black,
   },
   chip: {
     flexDirection: 'row',
@@ -173,16 +178,16 @@ const styles = StyleSheet.create({
     borderRadius: RADII.full,
   },
   chipIdle: {
-    backgroundColor: COLORS.tonalNeutral,
+    backgroundColor: colors.tonalNeutral,
   },
   chipSelected: {
-    backgroundColor: COLORS.primaryAccent,
+    backgroundColor: colors.primaryAccent,
   },
   chipCheckDot: {
     width: 18,
     height: 18,
     borderRadius: 9,
-    backgroundColor: COLORS.black,
+    backgroundColor: isDark ? '#1A1D21' : colors.black,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -191,10 +196,10 @@ const styles = StyleSheet.create({
     lineHeight: 16,
     includeFontPadding: false,
     textAlignVertical: 'center',
-    color: COLORS.textSecondary,
+    color: colors.textSecondary,
   },
   chipTextSelected: {
     fontFamily: FONT_FAMILIES.title,
-    color: COLORS.black,
+    color: isDark ? '#1A1D21' : colors.black,
   },
 });

@@ -33,7 +33,6 @@ import {
   signInPatientWithGoogle,
 } from '../services/firebase';
 import {
-  COLORS,
   RADII,
   SPACING,
   TYPOGRAPHY,
@@ -42,6 +41,8 @@ import {
   smoothFadeOut,
   staggeredEntry,
 } from '../theme/theme';
+import {useTheme} from '../theme/ThemeContext';
+import type {ThemeColors} from '../theme/colors';
 import {isValidEmail, isValidPhone} from '../utils/validation';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'PatientLogin'>;
@@ -54,6 +55,8 @@ interface LoginFieldErrors {
 }
 
 export function PatientLoginScreen({navigation}: Props) {
+  const {colors, isDark} = useTheme();
+  const styles = React.useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const {setSessionAndPatient, isFirebaseLive, verifyLocationBeforeAuth} =
     useApp();
   const {contentTopPadding} = useHeaderMetrics();
@@ -187,7 +190,7 @@ export function PatientLoginScreen({navigation}: Props) {
       <StatusBar
         translucent
         backgroundColor="transparent"
-        barStyle="dark-content"
+        barStyle={isDark ? 'light-content' : 'dark-content'}
       />
       <AmbientCanvasBackground />
 
@@ -212,7 +215,7 @@ export function PatientLoginScreen({navigation}: Props) {
                 <AppLogo
                   size={92}
                   borderWidth={2}
-                  borderColor={COLORS.primaryAccent}
+                  borderColor={colors.primaryAccent}
                 />
               </HeroFloatDepth>
               <BrandWordmark
@@ -344,10 +347,10 @@ export function PatientLoginScreen({navigation}: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors, isDark: boolean) => StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.white,
   },
   flex: {
     flex: 1,
@@ -367,7 +370,7 @@ const styles = StyleSheet.create({
   generalErrorText: {
     ...TYPOGRAPHY.caption,
     fontSize: 12,
-    color: COLORS.errorRed,
+    color: colors.errorRed,
     marginBottom: SPACING.sm,
     marginLeft: 6,
   },
@@ -384,7 +387,7 @@ const styles = StyleSheet.create({
   forgotLinkText: {
     ...TYPOGRAPHY.caption,
     fontSize: 13,
-    color: COLORS.black,
+    color: colors.black,
     textDecorationLine: 'underline',
   },
   orRow: {
@@ -396,11 +399,11 @@ const styles = StyleSheet.create({
   orHairline: {
     flex: 1,
     height: 1,
-    backgroundColor: COLORS.hairline,
+    backgroundColor: colors.hairline,
   },
   orText: {
     ...TYPOGRAPHY.caption,
-    color: COLORS.textMuted,
+    color: colors.textMuted,
   },
   demoHelper: {
     marginTop: SPACING.lg,
@@ -408,10 +411,10 @@ const styles = StyleSheet.create({
     paddingVertical: SPACING.sm + 2,
     paddingHorizontal: SPACING.lg,
     borderRadius: RADII.full,
-    backgroundColor: COLORS.tonalBlue,
+    backgroundColor: colors.tonalBlue,
   },
   demoHelperText: {
     ...TYPOGRAPHY.caption,
-    color: COLORS.black,
+    color: colors.black,
   },
 });

@@ -221,3 +221,34 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# --- Aerion Security & Local Runtime Exclusions ---
+.env.*
+!.env.example
+.venv-aerion/
+.venv-wearable/
+node_modules/
+data/
+models/
+breathe_cache/
+breathe_sessions/
+smoke_output/
+*.db
+*.sqlite
+*.sqlite3
+*.keystore
+*.jks
+*.pem
+*.key
+*.p12
+*.pfx
+*.apk
+*.aab
+aerion_*_session-*.json
+aerion_session-*.json
+aerion_texts_*.txt
+aerion-test.mp3
+smoke_results.json
+proc_cleanup.txt
+*_updated.ts
+*_updated.tsx

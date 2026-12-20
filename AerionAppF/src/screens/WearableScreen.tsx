@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import {
   AlertTriangle,
@@ -67,23 +68,27 @@ import {
   type WearableAlertItem,
 } from '../services/wearableService';
 import {
-  COLORS,
   FONT_FAMILIES,
   RADII,
   SPACING,
   TYPOGRAPHY,
 } from '../theme/theme';
+import {useTheme} from '../theme/ThemeContext';
+import type {ThemeColors} from '../theme/colors';
 import {resolveFirstName} from '../utils/validation';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Wearable'>;
 
 interface HrBarBucket {
   label: string;
+  startTs: number;
+  endTs: number;
   min: number;
   max: number;
 }
 
 const ALERT_COOLDOWN_MS = 60_000;
+const SENT_ALERT_KEYS_STORAGE = '@aerion:wearable_sent_alert_keys_v1';
 const POLL_INTERVAL_MS = 15_000;
 const GRAPH_WIDTH = 320;
 const GRAPH_HEIGHT = 188;
@@ -111,13 +116,34 @@ function isSameLocalDay(tsA: number, tsB: number): boolean {
   );
 }
 
-function buildHrBuckets(
+function normalizeSortedHistory(
   history: Array<{timestamp: number; bpm: number}>,
+): Array<{timestamp: number; bpm: number}> {
+  const valid = history
+    .filter(
+      h =>
+        Number.isFinite(h.timestamp) &&
+        h.timestamp > 0 &&
+        Number.isFinite(h.bpm),
+    )
+    .sort((a, b) => a.timestamp - b.timestamp);
+  const deduped: Array<{timestamp: number; bpm: number}> = [];
+  for (const item of valid) {
+    const prev = deduped[deduped.length - 1];
+    if (prev && prev.timestamp === item.timestamp && prev.bpm === item.bpm) {
+      continue;
+    }
+    deduped.push(item);
+  }
+  return deduped;
+}
+
+function buildHrBuckets(
+  recent: Array<{timestamp: number; bpm: number}>,
 ): HrBarBucket[] {
-  if (history.length === 0) {
+  if (recent.length === 0) {
     return [];
   }
-  const recent = history.slice(-64);
   const bucketCount = Math.min(16, Math.max(1, recent.length));
   const chunkSize = Math.ceil(recent.length / bucketCount);
   const buckets: HrBarBucket[] = [];
@@ -125,8 +151,11 @@ function buildHrBuckets(
   for (let i = 0; i < recent.length; i += chunkSize) {
     const slice = recent.slice(i, i + chunkSize);
     const bpms = slice.map(s => s.bpm);
+    const endSample = slice[slice.length - 1];
     buckets.push({
-      label: formatClockTime(slice[0].timestamp),
+      label: formatClockTime(endSample.timestamp),
+      startTs: slice[0].timestamp,
+      endTs: endSample.timestamp,
       min: Math.round(Math.min(...bpms)),
       max: Math.round(Math.max(...bpms)),
     });
@@ -139,11 +168,19 @@ function HeartRateRangeGraph({
 }: {
   history: Array<{timestamp: number; bpm: number}>;
 }) {
-  const buckets = useMemo(() => buildHrBuckets(history), [history]);
-  if (buckets.length === 0) {
+  const {colors, isDark} = useTheme();
+  const styles = React.useMemo(
+    () => createStyles(colors, isDark),
+    [colors, isDark],
+  );
+  const hrAccent = isDark ? colors.wearablePink : '#FF4E6D';
+  const sorted = useMemo(() => normalizeSortedHistory(history), [history]);
+  const recent = useMemo(() => sorted.slice(-64), [sorted]);
+  const buckets = useMemo(() => buildHrBuckets(recent), [recent]);
+  if (buckets.length === 0 || recent.length === 0) {
     return (
       <View style={styles.emptyGraphWrap}>
-        <HeartPulse size={30} color="#FF4E6D" strokeWidth={2} />
+        <HeartPulse size={30} color={hrAccent} strokeWidth={2} />
         <Text style={styles.emptyGraphTitle}>Waiting for Heart Rate Data</Text>
         <Text style={styles.emptyGraphSub}>
           Connect Google Health Connect below. Heart rate readings synced from
@@ -173,8 +210,13 @@ function HeartRateRangeGraph({
   );
 
   const midTick = Math.round((yMin + yMax) / 2);
-  const latestTs = history[history.length - 1]?.timestamp ?? Date.now();
-  const isFromOlderDay = !isSameLocalDay(latestTs, Date.now());
+  const firstTs = recent[0].timestamp;
+  const latestTs = recent[recent.length - 1].timestamp;
+  const midTs = recent[Math.floor(recent.length / 2)].timestamp;
+  const nowMs = Date.now();
+  const isFirstOlderDay = !isSameLocalDay(firstTs, nowMs);
+  const isFromOlderDay = !isSameLocalDay(latestTs, nowMs);
+  const showMidLabel = recent.length >= 4 && latestTs - firstTs >= 120_000;
   const slotWidth = (GRAPH_WIDTH - GRAPH_LEFT - 14) / Math.max(1, buckets.length);
   const barWidth = Math.min(11, Math.max(6, slotWidth * 0.48));
 
@@ -258,7 +300,7 @@ function HeartRateRangeGraph({
         <SvgText
           x={GRAPH_LEFT + 4 + maxIdx * slotWidth + slotWidth / 2}
           y={Math.max(23, yFor(buckets[maxIdx].max) - 5)}
-          fill="#FF4E6D"
+          fill={hrAccent}
           fontFamily="AmazonEmber-Bold"
           fontSize="11.5"
           textAnchor="middle">
@@ -277,7 +319,7 @@ function HeartRateRangeGraph({
         <SvgText
           x={GRAPH_LEFT + 4 + minIdx * slotWidth + slotWidth / 2}
           y={Math.min(GRAPH_HEIGHT - 7, yFor(buckets[minIdx].min) + 23)}
-          fill="#FF4E6D"
+          fill={hrAccent}
           fontFamily="AmazonEmber-Bold"
           fontSize="11.5"
           textAnchor="middle">
@@ -289,19 +331,30 @@ function HeartRateRangeGraph({
           y={GRAPH_HEIGHT - 3}
           fill="rgba(255,255,255,0.58)"
           fontFamily="AmazonEmber-Bold"
-          fontSize="9"
+          fontSize="8.8"
           textAnchor="start">
-          {buckets[0].label}
-          {isFromOlderDay ? ` (${formatDateDdMmYyyy(history[0].timestamp)})` : ''}
+          {formatClockTime(firstTs)}
+          {isFirstOlderDay ? ` (${formatDateDdMmYyyy(firstTs)})` : ''}
         </SvgText>
+        {showMidLabel ? (
+          <SvgText
+            x={(GRAPH_LEFT + GRAPH_WIDTH - 10) / 2}
+            y={GRAPH_HEIGHT - 3}
+            fill="rgba(255,255,255,0.44)"
+            fontFamily="AmazonEmber-Bold"
+            fontSize="8.5"
+            textAnchor="middle">
+            {formatClockTime(midTs)}
+          </SvgText>
+        ) : null}
         <SvgText
           x={GRAPH_WIDTH - 10}
           y={GRAPH_HEIGHT - 3}
           fill="rgba(255,255,255,0.58)"
           fontFamily="AmazonEmber-Bold"
-          fontSize="9"
+          fontSize="8.8"
           textAnchor="end">
-          {buckets[buckets.length - 1].label}
+          {formatClockTime(latestTs)}
           {isFromOlderDay ? ` (${formatDateDdMmYyyy(latestTs)})` : ''}
         </SvgText>
       </Svg>
@@ -310,6 +363,8 @@ function HeartRateRangeGraph({
 }
 
 export function WearableScreen({navigation}: Props) {
+  const {colors, isDark} = useTheme();
+  const styles = React.useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const {patient, session, signOut} = useApp();
   const {contentTopPadding} = useHeaderMetrics();
   const {contentBottomPadding, onKeyboardContainerLayout} =
@@ -340,6 +395,20 @@ export function WearableScreen({navigation}: Props) {
   const lastAlertSentRef = useRef<Record<string, {ts: number; severity: string}>>(
     {},
   );
+  const sentAlertKeysRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    AsyncStorage.getItem(SENT_ALERT_KEYS_STORAGE)
+      .then(raw => {
+        if (raw) {
+          const arr = JSON.parse(raw) as unknown;
+          if (Array.isArray(arr)) {
+            sentAlertKeysRef.current = new Set(arr.map(String));
+          }
+        }
+      })
+      .catch(() => {});
+  }, []);
   const persistedRef = useRef({
     selectedCategory: 'watch' as const,
     selectedBrand: 'Samsung',
@@ -366,6 +435,7 @@ export function WearableScreen({navigation}: Props) {
     async (
       reading: {bpm?: number; spo2?: number; timestamp: number},
       deviceName: string,
+      options?: {bypassCooldown?: boolean},
     ) => {
       const detected = evaluateWearableThresholds({
         bpm: reading.bpm,
@@ -376,21 +446,32 @@ export function WearableScreen({navigation}: Props) {
       }
 
       const nowMs = Date.now();
-      const shouldSend = detected.some(alert => {
-        const prev = lastAlertSentRef.current[alert.parameter];
-        if (!prev) {
-          return true;
-        }
-        if (alert.severity === 'CRITICAL' && prev.severity !== 'CRITICAL') {
-          return true;
-        }
-        return nowMs - prev.ts >= ALERT_COOLDOWN_MS;
+      const minuteBucket = Math.floor(reading.timestamp / 60_000);
+      const freshDetected = detected.filter(alert => {
+        const key = `${alert.parameter}:${alert.event_type}:${Math.round(alert.measured_value)}:${minuteBucket}`;
+        return !sentAlertKeysRef.current.has(key);
       });
-      if (!shouldSend) {
+      if (freshDetected.length === 0) {
         return;
       }
 
-      detected.forEach(a => {
+      if (!options?.bypassCooldown) {
+        const shouldSend = freshDetected.some(alert => {
+          const prev = lastAlertSentRef.current[alert.parameter];
+          if (!prev) {
+            return true;
+          }
+          if (alert.severity === 'CRITICAL' && prev.severity !== 'CRITICAL') {
+            return true;
+          }
+          return nowMs - prev.ts >= ALERT_COOLDOWN_MS;
+        });
+        if (!shouldSend) {
+          return;
+        }
+      }
+
+      freshDetected.forEach(a => {
         lastAlertSentRef.current[a.parameter] = {
           ts: nowMs,
           severity: a.severity,
@@ -414,7 +495,20 @@ export function WearableScreen({navigation}: Props) {
         }
       }
 
-      const newItems: WearableAlertItem[] = detected.map((d, idx) => ({
+      if (savedOk) {
+        freshDetected.forEach(alert => {
+          const key = `${alert.parameter}:${alert.event_type}:${Math.round(alert.measured_value)}:${minuteBucket}`;
+          sentAlertKeysRef.current.add(key);
+        });
+        const trimmed = Array.from(sentAlertKeysRef.current).slice(-60);
+        sentAlertKeysRef.current = new Set(trimmed);
+        AsyncStorage.setItem(
+          SENT_ALERT_KEYS_STORAGE,
+          JSON.stringify(trimmed),
+        ).catch(() => {});
+      }
+
+      const newItems: WearableAlertItem[] = freshDetected.map((d, idx) => ({
         id: `wa_${nowMs}_${idx}_${d.parameter}`,
         timestamp: reading.timestamp,
         ...d,
@@ -436,31 +530,70 @@ export function WearableScreen({navigation}: Props) {
     try {
       const data = await readHealthConnectVitals(48);
       if (data.heartRates.length > 0) {
-        const mapped = data.heartRates.map(h => ({
-          timestamp: h.timestamp,
-          bpm: Math.round(h.bpm),
-        }));
-        const latest = mapped[mapped.length - 1];
-        setHrHistory(mapped);
-        setLatestBpm(latest.bpm);
-        persistNow({hrHistory: mapped});
-        await evaluateAndRecordAlerts(
-          {bpm: latest.bpm, timestamp: latest.timestamp},
-          selectedBrandObj.companionApp,
+        const mapped = normalizeSortedHistory(
+          data.heartRates.map(h => ({
+            timestamp: h.timestamp,
+            bpm: Math.round(h.bpm),
+          })),
         );
+        if (mapped.length > 0) {
+          const latest = mapped[mapped.length - 1];
+          setHrHistory(mapped);
+          setLatestBpm(latest.bpm);
+          persistNow({hrHistory: mapped});
+          setLastSyncLabel(
+            isSameLocalDay(latest.timestamp, Date.now())
+              ? `Last reading ${formatClockTime(latest.timestamp)}`
+              : `Last reading ${formatClockTime(latest.timestamp)} on ${formatDateDdMmYyyy(latest.timestamp)}`,
+          );
+          // Send the most recent abnormal HR reading from the last 24h (not only the final point)
+          const cutoff24h = Date.now() - 24 * 60 * 60 * 1000;
+          const latestAbnormalHr = [...mapped]
+            .reverse()
+            .find(
+              item =>
+                item.timestamp >= cutoff24h &&
+                (item.bpm > WEARABLE_THRESHOLDS.highBpm ||
+                  item.bpm < WEARABLE_THRESHOLDS.lowBpm),
+            );
+          if (latestAbnormalHr) {
+            await evaluateAndRecordAlerts(
+              {bpm: latestAbnormalHr.bpm, timestamp: latestAbnormalHr.timestamp},
+              selectedBrandObj.companionApp,
+            );
+          }
+        }
       }
       if (data.spo2Readings.length > 0) {
-        const latestSp = data.spo2Readings[data.spo2Readings.length - 1];
+        const sortedSp = [...data.spo2Readings].sort(
+          (a, b) => a.timestamp - b.timestamp,
+        );
+        const latestSp = sortedSp[sortedSp.length - 1];
         const cleanSpo2 = Math.round(latestSp.spo2 * 10) / 10;
         setLatestSpo2(cleanSpo2);
         setLatestSpo2At(latestSp.timestamp);
         persistNow({latestSpo2: cleanSpo2, latestSpo2At: latestSp.timestamp});
-        await evaluateAndRecordAlerts(
-          {spo2: cleanSpo2, timestamp: latestSp.timestamp},
-          selectedBrandObj.companionApp,
-        );
+        const cutoff24h = Date.now() - 24 * 60 * 60 * 1000;
+        const latestAbnormalSp = [...sortedSp]
+          .reverse()
+          .find(
+            item =>
+              item.timestamp >= cutoff24h &&
+              item.spo2 < WEARABLE_THRESHOLDS.lowSpo2,
+          );
+        if (latestAbnormalSp) {
+          await evaluateAndRecordAlerts(
+            {
+              spo2: Math.round(latestAbnormalSp.spo2 * 10) / 10,
+              timestamp: latestAbnormalSp.timestamp,
+            },
+            selectedBrandObj.companionApp,
+          );
+        }
       }
-      setLastSyncLabel(`Synced at ${formatClockTime(Date.now())}`);
+      if (data.heartRates.length === 0 && data.spo2Readings.length === 0) {
+        setLastSyncLabel('No new watch reading');
+      }
     } catch {
       // Quietly keep existing data
     } finally {
@@ -612,26 +745,27 @@ export function WearableScreen({navigation}: Props) {
     await evaluateAndRecordAlerts(
       {bpm: parsedBpm, spo2: parsedSpo2, timestamp: ts},
       `${selectedBrandObj.brand} (${selectedBrandObj.companionApp})`,
+      {bypassCooldown: true},
     );
   };
 
   const bpmStatus =
     latestBpm === null
-      ? {label: 'Waiting', color: COLORS.neutral}
+      ? {label: 'Waiting', color: colors.neutral}
       : latestBpm > WEARABLE_THRESHOLDS.highBpm
-        ? {label: 'Elevated', color: '#FF4E6D'}
+        ? {label: 'Elevated', color: colors.wearablePink}
         : latestBpm < WEARABLE_THRESHOLDS.lowBpm
-          ? {label: 'Low', color: '#FFB74D'}
-          : {label: 'Normal', color: '#7BE0A4'};
+          ? {label: 'Low', color: colors.wearableAmber}
+          : {label: 'Normal', color: colors.wearableGreen};
 
   const spo2Status =
     latestSpo2 === null
-      ? {label: 'Waiting', color: COLORS.neutral}
+      ? {label: 'Waiting', color: colors.neutral}
       : latestSpo2 < WEARABLE_THRESHOLDS.criticalSpo2
-        ? {label: 'Emergency', color: '#FF4E6D'}
+        ? {label: 'Emergency', color: colors.wearablePink}
         : latestSpo2 < WEARABLE_THRESHOLDS.lowSpo2
-          ? {label: 'Low', color: '#FFB74D'}
-          : {label: 'Normal', color: '#7BE0A4'};
+          ? {label: 'Low', color: colors.wearableAmber}
+          : {label: 'Normal', color: colors.wearableGreen};
 
   const isHcConnected = Boolean(hcStatus?.hasPermissions);
   const showHcInstallCard =
@@ -669,7 +803,7 @@ export function WearableScreen({navigation}: Props) {
       <StatusBar
         translucent
         backgroundColor="transparent"
-        barStyle="dark-content"
+        barStyle={isDark ? 'light-content' : 'dark-content'}
       />
       <DrawerScaleContainer isDrawerOpen={drawerOpen}>
         <ScreenTransitionEntry duration={260} translateYStart={6}>
@@ -691,7 +825,7 @@ export function WearableScreen({navigation}: Props) {
                   navigation.navigate('Home', {scrollToTopAt: Date.now()})
                 }
                 style={styles.backToDashPill}>
-                <ArrowLeft size={16} color={COLORS.black} strokeWidth={2.3} />
+                <ArrowLeft size={16} color={colors.black} strokeWidth={2.3} />
                 <Text style={styles.backToDashText}>Dashboard</Text>
               </AnimatedPressable>
 
@@ -704,11 +838,11 @@ export function WearableScreen({navigation}: Props) {
               {/* Install Health Connect prompt (shown when missing) */}
               {showHcInstallCard ? (
                 <AmbientSurface
-                  backgroundColor={COLORS.warmAlert}
+                  backgroundColor={colors.warmAlert}
                   borderRadius={RADII.squircle}
                   style={styles.hcPromptCard}>
                   <View style={styles.hcPromptHeader}>
-                    <Download size={20} color={COLORS.black} />
+                    <Download size={20} color={colors.black} />
                     <Text style={styles.hcPromptTitle}>
                       Install Google Health Connect
                     </Text>
@@ -730,11 +864,11 @@ export function WearableScreen({navigation}: Props) {
               {/* First-time Connect Health Connect prompt (never repeats once connected!) */}
               {showHcConnectCard ? (
                 <AmbientSurface
-                  backgroundColor={COLORS.tonalBlue}
+                  backgroundColor={colors.tonalBlue}
                   borderRadius={RADII.squircle}
                   style={styles.hcPromptCard}>
                   <View style={styles.hcPromptHeader}>
-                    <ShieldCheck size={20} color={COLORS.black} />
+                    <ShieldCheck size={20} color={colors.black} />
                     <Text style={styles.hcPromptTitle}>
                       Connect Health Connect
                     </Text>
@@ -758,7 +892,7 @@ export function WearableScreen({navigation}: Props) {
               <View style={styles.darkVitalsCard} testID="wearable-hr-card">
                 <View style={styles.darkCardHeader}>
                   <View style={styles.darkTitleRow}>
-                    <HeartPulse size={18} color="#FF4E6D" strokeWidth={2.4} />
+                    <HeartPulse size={18} color={colors.wearablePink} strokeWidth={2.4} />
                     <Text style={styles.darkCardTitle}>Heart Rate</Text>
                   </View>
                   <View
@@ -801,7 +935,7 @@ export function WearableScreen({navigation}: Props) {
               <View style={styles.darkSpo2Card} testID="wearable-spo2-card">
                 <View style={styles.darkCardHeader}>
                   <View style={styles.darkTitleRow}>
-                    <Droplets size={18} color="#7BC4FF" strokeWidth={2.3} />
+                    <Droplets size={18} color={colors.wearableBlue} strokeWidth={2.3} />
                     <Text style={styles.darkCardTitle}>Blood Oxygen</Text>
                   </View>
                   <View
@@ -863,11 +997,11 @@ export function WearableScreen({navigation}: Props) {
               </ScrollView>
 
               <AmbientSurface
-                backgroundColor={COLORS.tonalBlue}
+                backgroundColor={colors.tonalBlue}
                 borderRadius={RADII.squircle}
                 style={styles.connectCard}>
                 <View style={styles.connectHeader}>
-                  <Watch size={20} color={COLORS.black} />
+                  <Watch size={20} color={colors.black} />
                   <Text style={styles.connectTitle}>
                     {selectedBrandObj.brand} • {selectedBrandObj.companionApp}
                   </Text>
@@ -876,7 +1010,10 @@ export function WearableScreen({navigation}: Props) {
 
                 {isHcConnected ? (
                   <View style={styles.connectedBadgeRow}>
-                    <CheckCircle2 size={16} color="#1E8E4E" />
+                    <CheckCircle2
+                      size={16}
+                      color={isDark ? colors.wearableGreen : '#1E8E4E'}
+                    />
                     <Text style={styles.connectedBadgeText}>
                       Health Connect linked
                       {loginEmail ? ` (${loginEmail})` : ''}
@@ -912,7 +1049,7 @@ export function WearableScreen({navigation}: Props) {
                     }}
                     style={styles.manualBtn}
                     testID="wearable-manual-sync-btn">
-                    <Plus size={15} color={COLORS.black} />
+                    <Plus size={15} color={colors.black} />
                     <Text style={styles.manualBtnText}>Log Reading</Text>
                   </TouchableOpacity>
                 </View>
@@ -921,7 +1058,7 @@ export function WearableScreen({navigation}: Props) {
                   <TouchableOpacity
                     onPress={() => openHealthConnectSettings().catch(() => {})}
                     style={styles.manageHcRow}>
-                    <Settings size={13} color={COLORS.textSecondary} />
+                    <Settings size={13} color={colors.textSecondary} />
                     <Text style={styles.manageHcText}>
                       Manage Health Connect permissions
                     </Text>
@@ -945,16 +1082,30 @@ export function WearableScreen({navigation}: Props) {
                           ]}>
                           <AlertTriangle
                             size={18}
-                            color={isCritical ? '#D32F2F' : '#9E6200'}
+                            color={
+                              isCritical
+                                ? isDark
+                                  ? colors.emergencyRed
+                                  : '#D32F2F'
+                                : '#7A4B00'
+                            }
                           />
                           <View style={styles.alertCardBody}>
-                            <Text style={styles.alertCardTitle}>
+                            <Text
+                              style={[
+                                styles.alertCardTitle,
+                                !isCritical && isDark && {color: '#1A1D21'},
+                              ]}>
                               {isCritical ? 'Emergency • ' : 'Attention • '}
                               {item.parameter === 'spo2'
                                 ? `SpO₂ ${item.measured_value}%`
                                 : `HR ${Math.round(item.measured_value)} BPM`}
                             </Text>
-                            <Text style={styles.alertCardMeta}>
+                            <Text
+                              style={[
+                                styles.alertCardMeta,
+                                !isCritical && isDark && {color: '#3A3F47'},
+                              ]}>
                               {formatClockTime(item.timestamp)} • {item.device}
                             </Text>
                           </View>
@@ -995,7 +1146,7 @@ export function WearableScreen({navigation}: Props) {
               <TouchableOpacity
                 onPress={() => setManualModalVisible(false)}
                 style={styles.modalClose}>
-                <X size={18} color={COLORS.black} />
+                <X size={18} color={colors.black} />
               </TouchableOpacity>
             </View>
             <Text style={styles.modalHint}>
@@ -1006,7 +1157,7 @@ export function WearableScreen({navigation}: Props) {
               style={styles.modalInput}
               keyboardType="numeric"
               placeholder="Heart Rate (BPM), e.g. 78"
-              placeholderTextColor={COLORS.textMuted}
+              placeholderTextColor={colors.textMuted}
               value={manualBpm}
               onChangeText={setManualBpm}
             />
@@ -1014,7 +1165,7 @@ export function WearableScreen({navigation}: Props) {
               style={styles.modalInput}
               keyboardType="numeric"
               placeholder="Blood Oxygen (SpO₂ %), e.g. 98"
-              placeholderTextColor={COLORS.textMuted}
+              placeholderTextColor={colors.textMuted}
               value={manualSpo2}
               onChangeText={setManualSpo2}
             />
@@ -1041,8 +1192,8 @@ export function WearableScreen({navigation}: Props) {
   );
 }
 
-const styles = StyleSheet.create({
-  root: {flex: 1, backgroundColor: COLORS.white},
+const createStyles = (colors: ThemeColors, isDark: boolean) => StyleSheet.create({
+  root: {flex: 1, backgroundColor: colors.white},
   safeArea: {flex: 1},
   scroll: {flex: 1},
   scrollContent: {
@@ -1056,23 +1207,23 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     paddingHorizontal: SPACING.md,
     borderRadius: RADII.full,
-    backgroundColor: COLORS.tonalNeutral,
+    backgroundColor: colors.tonalNeutral,
     marginBottom: SPACING.md,
   },
   backToDashText: {
     ...TYPOGRAPHY.label,
     fontFamily: FONT_FAMILIES.title,
-    color: COLORS.black,
+    color: colors.black,
   },
   pageTitle: {
     ...TYPOGRAPHY.heroTitle,
     fontSize: 28,
     lineHeight: 34,
-    color: COLORS.black,
+    color: colors.black,
   },
   pageSubtitle: {
     ...TYPOGRAPHY.caption,
-    color: COLORS.textSecondary,
+    color: colors.textSecondary,
     marginTop: 4,
     marginBottom: SPACING.lg,
   },
@@ -1089,38 +1240,42 @@ const styles = StyleSheet.create({
   hcPromptTitle: {
     fontFamily: FONT_FAMILIES.title,
     fontSize: 15.5,
-    color: COLORS.black,
+    color: colors.black,
   },
   hcPromptBody: {
     fontFamily: FONT_FAMILIES.title,
     fontSize: 12.5,
     lineHeight: 18,
-    color: COLORS.textSecondary,
+    color: colors.textSecondary,
   },
   hcPrimaryBtn: {
     marginTop: 4,
     height: 44,
     borderRadius: RADII.full,
-    backgroundColor: COLORS.black,
+    backgroundColor: colors.ctaBg,
     alignItems: 'center',
     justifyContent: 'center',
   },
   hcPrimaryBtnText: {
     fontFamily: FONT_FAMILIES.title,
     fontSize: 13.5,
-    color: COLORS.white,
+    color: colors.ctaText,
   },
   darkVitalsCard: {
-    backgroundColor: '#1C1E22',
+    backgroundColor: isDark ? colors.wearableCardBg : '#1C1E22',
     borderRadius: RADII.squircle,
     padding: SPACING.lg,
     marginBottom: SPACING.md,
+    borderWidth: isDark ? 1 : 0,
+    borderColor: isDark ? colors.cardBorderSubtle : 'transparent',
   },
   darkSpo2Card: {
-    backgroundColor: '#1C1E22',
+    backgroundColor: isDark ? colors.wearableCardBg : '#1C1E22',
     borderRadius: RADII.squircle,
     padding: SPACING.lg,
     marginBottom: SPACING.xl,
+    borderWidth: isDark ? 1 : 0,
+    borderColor: isDark ? colors.cardBorderSubtle : 'transparent',
   },
   darkCardHeader: {
     flexDirection: 'row',
@@ -1136,7 +1291,7 @@ const styles = StyleSheet.create({
   darkCardTitle: {
     fontFamily: FONT_FAMILIES.title,
     fontSize: 16,
-    color: COLORS.white,
+    color: isDark ? colors.textPrimary : '#FFFFFF',
   },
   statusDotPill: {
     borderWidth: 1,
@@ -1159,12 +1314,12 @@ const styles = StyleSheet.create({
     fontFamily: FONT_FAMILIES.title,
     fontSize: 42,
     lineHeight: 48,
-    color: COLORS.white,
+    color: isDark ? colors.textPrimary : '#FFFFFF',
   },
   hrBigUnit: {
     fontFamily: FONT_FAMILIES.title,
     fontSize: 15,
-    color: '#FF4E6D',
+    color: colors.wearablePink,
   },
   syncMiniPill: {
     marginLeft: 'auto',
@@ -1179,7 +1334,7 @@ const styles = StyleSheet.create({
   syncMiniText: {
     fontFamily: FONT_FAMILIES.title,
     fontSize: 11,
-    color: '#A8CFF0',
+    color: isDark ? colors.wearableBlue : '#A8CFF0',
   },
   svgContainer: {
     marginTop: 4,
@@ -1188,7 +1343,7 @@ const styles = StyleSheet.create({
   staleDateBanner: {
     fontFamily: FONT_FAMILIES.title,
     fontSize: 11,
-    color: '#A8CFF0',
+    color: isDark ? colors.wearableBlue : '#A8CFF0',
     marginBottom: 4,
     alignSelf: 'flex-start',
   },
@@ -1201,7 +1356,7 @@ const styles = StyleSheet.create({
   emptyGraphTitle: {
     fontFamily: FONT_FAMILIES.title,
     fontSize: 14,
-    color: COLORS.white,
+    color: isDark ? colors.textPrimary : '#FFFFFF',
   },
   emptyGraphSub: {
     fontFamily: FONT_FAMILIES.title,
@@ -1220,13 +1375,13 @@ const styles = StyleSheet.create({
     fontFamily: FONT_FAMILIES.title,
     fontSize: 46,
     lineHeight: 52,
-    color: COLORS.white,
+    color: isDark ? colors.textPrimary : '#FFFFFF',
   },
   spo2Meta: {flex: 1},
   spo2MetaTitle: {
     fontFamily: FONT_FAMILIES.title,
     fontSize: 14,
-    color: COLORS.white,
+    color: isDark ? colors.textPrimary : '#FFFFFF',
   },
   spo2MetaSub: {
     fontFamily: FONT_FAMILIES.title,
@@ -1237,7 +1392,7 @@ const styles = StyleSheet.create({
   sectionHeading: {
     fontFamily: FONT_FAMILIES.title,
     fontSize: 15,
-    color: COLORS.black,
+    color: colors.black,
     marginBottom: SPACING.sm,
     marginTop: SPACING.xs,
   },
@@ -1249,18 +1404,18 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: RADII.full,
-    backgroundColor: COLORS.tonalNeutral,
+    backgroundColor: colors.tonalNeutral,
   },
   brandChipActive: {
-    backgroundColor: COLORS.black,
+    backgroundColor: isDark ? colors.primaryAccent : colors.black,
   },
   brandChipText: {
     fontFamily: FONT_FAMILIES.title,
     fontSize: 12.5,
-    color: COLORS.black,
+    color: colors.textPrimary,
   },
   brandChipTextActive: {
-    color: COLORS.white,
+    color: isDark ? '#1A1D21' : '#FFFFFF',
   },
   connectCard: {
     padding: SPACING.lg,
@@ -1275,13 +1430,13 @@ const styles = StyleSheet.create({
   connectTitle: {
     fontFamily: FONT_FAMILIES.title,
     fontSize: 15.5,
-    color: COLORS.black,
+    color: colors.black,
     flex: 1,
   },
   connectStatus: {
     fontFamily: FONT_FAMILIES.title,
     fontSize: 12,
-    color: COLORS.textSecondary,
+    color: colors.textSecondary,
     lineHeight: 18,
     marginBottom: SPACING.md,
   },
@@ -1294,7 +1449,7 @@ const styles = StyleSheet.create({
   connectedBadgeText: {
     fontFamily: FONT_FAMILIES.title,
     fontSize: 12,
-    color: '#1E8E4E',
+    color: isDark ? colors.wearableGreen : '#1E8E4E',
   },
   connectActions: {
     flexDirection: 'row',
@@ -1304,20 +1459,20 @@ const styles = StyleSheet.create({
     flex: 1,
     height: 44,
     borderRadius: RADII.full,
-    backgroundColor: COLORS.black,
+    backgroundColor: isDark ? colors.ctaBg : colors.black,
     alignItems: 'center',
     justifyContent: 'center',
   },
   primaryActionText: {
     fontFamily: FONT_FAMILIES.title,
     fontSize: 13,
-    color: COLORS.white,
+    color: isDark ? colors.ctaText : colors.white,
   },
   manualBtn: {
     height: 44,
     paddingHorizontal: 14,
     borderRadius: RADII.full,
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.white,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -1326,7 +1481,7 @@ const styles = StyleSheet.create({
   manualBtnText: {
     fontFamily: FONT_FAMILIES.title,
     fontSize: 12.5,
-    color: COLORS.black,
+    color: colors.black,
   },
   manageHcRow: {
     flexDirection: 'row',
@@ -1338,7 +1493,7 @@ const styles = StyleSheet.create({
   manageHcText: {
     fontFamily: FONT_FAMILIES.title,
     fontSize: 11.5,
-    color: COLORS.textSecondary,
+    color: colors.textSecondary,
     textDecorationLine: 'underline',
   },
   alertList: {gap: 8},
@@ -1346,27 +1501,27 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    backgroundColor: COLORS.warmAlert,
+    backgroundColor: colors.warmAlert,
     borderRadius: RADII.lg,
     padding: 12,
   },
   alertCardCritical: {
-    backgroundColor: COLORS.emergencyRedSoft,
+    backgroundColor: colors.emergencyRedSoft,
   },
   alertCardBody: {flex: 1},
   alertCardTitle: {
     fontFamily: FONT_FAMILIES.title,
     fontSize: 13.5,
-    color: COLORS.black,
+    color: colors.black,
   },
   alertCardMeta: {
     fontFamily: FONT_FAMILIES.title,
     fontSize: 11,
-    color: COLORS.textSecondary,
+    color: colors.textSecondary,
     marginTop: 2,
   },
   modalCard: {
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.white,
     borderRadius: RADII.squircle,
     padding: SPACING.xl,
     gap: 10,
@@ -1379,39 +1534,39 @@ const styles = StyleSheet.create({
   modalTitle: {
     fontFamily: FONT_FAMILIES.title,
     fontSize: 18,
-    color: COLORS.black,
+    color: colors.black,
   },
   modalClose: {
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: COLORS.tonalNeutral,
+    backgroundColor: colors.tonalNeutral,
     alignItems: 'center',
     justifyContent: 'center',
   },
   modalHint: {
     fontFamily: FONT_FAMILIES.title,
     fontSize: 12,
-    color: COLORS.textSecondary,
+    color: colors.textSecondary,
   },
   modalInput: {
     height: 46,
     borderRadius: RADII.md,
-    backgroundColor: COLORS.tonalNeutral,
+    backgroundColor: colors.tonalNeutral,
     paddingHorizontal: 14,
     fontFamily: FONT_FAMILIES.title,
     fontSize: 14,
-    color: COLORS.black,
+    color: colors.black,
   },
   modalError: {
     fontFamily: FONT_FAMILIES.title,
     fontSize: 12,
-    color: COLORS.emergencyRed,
+    color: colors.emergencyRed,
   },
   modalSaveBtn: {
     height: 48,
     borderRadius: RADII.full,
-    backgroundColor: COLORS.primaryAccent,
+    backgroundColor: colors.primaryAccent,
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 4,
@@ -1419,6 +1574,6 @@ const styles = StyleSheet.create({
   modalSaveText: {
     fontFamily: FONT_FAMILIES.title,
     fontSize: 14.5,
-    color: COLORS.black,
+    color: isDark ? '#1A1D21' : colors.black,
   },
 });

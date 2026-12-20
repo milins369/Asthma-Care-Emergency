@@ -270,11 +270,11 @@ function mapFirebaseError(error: unknown): Error {
       return new Error('Too many login attempts. Please try again shortly.');
     case 'auth/network-request-failed':
       return new Error(
-        'Network error reaching Firebase. Please verify your internet connection.',
+        'Network error reaching Aerion services. Please verify your internet connection.',
       );
     case 'permission-denied':
       return new Error(
-        'Firestore permission denied. Verify security rules for patients collection.',
+        'Unable to access your account right now. Please try again.',
       );
     default:
       return error instanceof Error
@@ -714,7 +714,7 @@ export async function loginPatient(
       const authUid = cred.user.uid;
       const snap = await getDoc(doc(fb.db, 'patients', authUid));
       if (!snap.exists()) {
-        throw new Error('Patient profile not found in Firestore.');
+        throw new Error('Patient profile not found.');
       }
       const patient = snap.data() as PatientProfile;
       if (normalizePhone(patient.phone) !== phoneDigits) {
@@ -796,14 +796,14 @@ export async function signInPatientWithGoogle(): Promise<GoogleSignInOutcome> {
   const fb = ensureFirebaseInitialized();
   if (!fb || !isGoogleSignInConfigured()) {
     throw new Error(
-      'Add your Firebase config and googleWebClientId in src/config/firebaseConfig.ts to enable Continue with Google.',
+      'Google sign-in is temporarily unavailable. Please try again later.',
     );
   }
 
   const gs = getGoogleSignInModule();
   if (!gs) {
     throw new Error(
-      'Rebuild the native app once (npx react-native run-android) to activate Google Sign-In.',
+      'Google sign-in is not available on this device right now.',
     );
   }
 
@@ -818,7 +818,7 @@ export async function signInPatientWithGoogle(): Promise<GoogleSignInOutcome> {
     const idToken = response.data.idToken;
     if (!idToken) {
       throw new Error(
-        'Google Sign-In did not return an ID token. Check googleWebClientId in firebaseConfig.ts.',
+        'Google sign-in could not be completed. Please try again.',
       );
     }
 
@@ -893,7 +893,7 @@ export async function signInPatientWithGoogle(): Promise<GoogleSignInOutcome> {
       }
       if (error.code === '10' || error.code === 'DEVELOPER_ERROR') {
         throw new Error(
-          'Google Sign-In configuration mismatch. Add your app SHA-1 and Web Client ID in Firebase Console.',
+          'Google Sign-In is temporarily unavailable. Please use email sign-in or retry.',
         );
       }
     }
@@ -924,7 +924,7 @@ export async function registerGooglePatient(
   const fb = ensureFirebaseInitialized();
   if (!fb) {
     throw new Error(
-      'Firebase must be configured in src/config/firebaseConfig.ts to register with Google.',
+      'Account service is temporarily unavailable. Please try again later.',
     );
   }
   if (!fb.auth.currentUser || fb.auth.currentUser.uid !== input.authUid) {

@@ -1,0 +1,8 @@
+[
+  {
+    "Source": "aerion.wearable",
+    "DetailType": "WearableAbnormality",
+    "EventBusName": "Aerion-Wearable-Bus",
+    "Detail": "{\"event_id\":\"aerion-live-e2e-001\",\"patient_id\":\"999996\",\"event_timestamp\":\"2026-12-20T09:00:00Z\",\"event_type\":\"HIGH_HEART_RATE\",\"parameter\":\"bpm\",\"measured_value\":112.5,\"threshold\":103.0,\"severity\":\"WARNING\",\"device\":\"Fastrack\",\"device_model\":\"FT_A8500\"}"
+  }
+]

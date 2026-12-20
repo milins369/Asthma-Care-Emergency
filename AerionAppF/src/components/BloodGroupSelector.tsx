@@ -2,11 +2,12 @@ import React from 'react';
 import {StyleSheet, Text, View} from 'react-native';
 import {BLOOD_GROUPS} from '../data/constants';
 import {
-  COLORS,
   FONT_FAMILIES,
   RADII,
   TYPOGRAPHY,
 } from '../theme/theme';
+import {useTheme} from '../theme/ThemeContext';
+import type {ThemeColors} from '../theme/colors';
 import {AnimatedPressable} from './AnimatedPressable';
 import {PopBadge} from './MotionPrimitives';
 
@@ -16,6 +17,8 @@ export interface BloodGroupSelectorProps {
 }
 
 export function BloodGroupSelector({value, onChange}: BloodGroupSelectorProps) {
+  const {colors, isDark} = useTheme();
+  const styles = React.useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   return (
     <View style={styles.grid}>
       {BLOOD_GROUPS.map(group => {
@@ -53,7 +56,7 @@ export function BloodGroupSelector({value, onChange}: BloodGroupSelectorProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors, isDark: boolean) => StyleSheet.create({
   grid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -73,10 +76,10 @@ const styles = StyleSheet.create({
     borderRadius: RADII.full,
   },
   chipIdle: {
-    backgroundColor: COLORS.tonalNeutral,
+    backgroundColor: colors.tonalNeutral,
   },
   chipSelected: {
-    backgroundColor: COLORS.primaryAccent,
+    backgroundColor: colors.primaryAccent,
   },
   radioDot: {
     width: 8,
@@ -84,20 +87,20 @@ const styles = StyleSheet.create({
     borderRadius: 4,
   },
   radioDotIdle: {
-    backgroundColor: COLORS.neutral,
+    backgroundColor: colors.neutral,
   },
   radioDotActive: {
-    backgroundColor: COLORS.black,
+    backgroundColor: colors.black,
   },
   chipText: {
     ...TYPOGRAPHY.label,
     lineHeight: 16,
     includeFontPadding: false,
     textAlignVertical: 'center',
-    color: COLORS.textSecondary,
+    color: colors.textSecondary,
   },
   chipTextSelected: {
     fontFamily: FONT_FAMILIES.title,
-    color: COLORS.black,
+    color: isDark ? '#1A1D21' : colors.black,
   },
 });

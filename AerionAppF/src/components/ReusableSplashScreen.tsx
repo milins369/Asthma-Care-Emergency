@@ -110,7 +110,9 @@ export function ReusableSplashScreen({
 }: ReusableSplashScreenProps) {
   const containerOpacity = useRef(new Animated.Value(1)).current;
   const legProgress = useRef(new Animated.Value(0)).current;
+  const crossbarProgress = useRef(new Animated.Value(0)).current;
   const inhalerProgress = useRef(new Animated.Value(0)).current;
+  const dockProgress = useRef(new Animated.Value(0)).current;
   const pumpProgress = useRef(new Animated.Value(0)).current;
   const puffProgress = useRef(new Animated.Value(0)).current;
   const cloudProgress = useRef(new Animated.Value(0)).current;
@@ -134,61 +136,80 @@ export function ReusableSplashScreen({
       onFinishRef.current();
     };
 
-    const fluidEase = Easing.bezier(0.16, 1, 0.3, 1);
+    const fluidEase = Easing.bezier(0.22, 1, 0.36, 1);
+    const dockEase = Easing.bezier(0.22, 1, 0.36, 1);
     const pressDownEase = Easing.bezier(0.32, 0, 0.2, 1);
 
-    // Strictly sequential choreography (starts immediately on frame 0):
-    // 1. Half "A" diagonal leg sweeps in cleanly (0–260ms)
-    // 2. Inhaler barrel + blue cap + crossbar settle smoothly (260–560ms)
-    // 3. Canister cap presses DOWN cleanly (560–720ms)
-    // 4. ONLY AFTER trigger hits bottom (720ms): aerosol mist sprays left (720–1060ms) while cap rebounds (720–940ms)
-    // 5. ONLY AFTER spray finishes (1060ms): white cloud blooms smoothly behind (1060–1400ms)
-    // -> As soon as cloud reaches full bloom, closing morph starts immediately!
+    // Slower, ultra-smooth choreography matching WhatsApp_Video_2026-12-20_at_01.11.14.mp4:
+    // 1. Sky-blue "A" right leg rises smoothly (0–720ms)
+    // 2. Blue crossbar slides leftward (580–1020ms)
+    // 3. Grey L-inhaler + blue cap glide in upright beside "A" (1040–1520ms)
+    // 4. Inhaler pauses briefly, tilts clockwise & docks onto "A" apex (1680–2180ms)
+    // 5. Canister cap presses down & soft white puff blooms left (2240–2720ms)
+    // 6. White cloud blooms behind the assembled logo (2520–3160ms)
     seqAnim = Animated.parallel([
       Animated.timing(legProgress, {
         toValue: 1,
-        duration: 260,
+        duration: 720,
         easing: fluidEase,
         useNativeDriver: true,
       }),
       Animated.sequence([
-        Animated.delay(260),
-        Animated.timing(inhalerProgress, {
+        Animated.delay(580),
+        Animated.timing(crossbarProgress, {
           toValue: 1,
-          duration: 300,
+          duration: 440,
           easing: fluidEase,
           useNativeDriver: true,
         }),
       ]),
       Animated.sequence([
-        Animated.delay(560),
+        Animated.delay(1040),
+        Animated.timing(inhalerProgress, {
+          toValue: 1,
+          duration: 480,
+          easing: fluidEase,
+          useNativeDriver: true,
+        }),
+      ]),
+      Animated.sequence([
+        Animated.delay(1680),
+        Animated.timing(dockProgress, {
+          toValue: 1,
+          duration: 500,
+          easing: dockEase,
+          useNativeDriver: true,
+        }),
+      ]),
+      Animated.sequence([
+        Animated.delay(2240),
         Animated.timing(pumpProgress, {
           toValue: 1,
-          duration: 160,
+          duration: 200,
           easing: pressDownEase,
           useNativeDriver: true,
         }),
         Animated.timing(pumpProgress, {
           toValue: 0,
-          duration: 220,
+          duration: 280,
           easing: fluidEase,
           useNativeDriver: true,
         }),
       ]),
       Animated.sequence([
-        Animated.delay(720),
+        Animated.delay(2320),
         Animated.timing(puffProgress, {
           toValue: 1,
-          duration: 340,
+          duration: 440,
           easing: fluidEase,
           useNativeDriver: true,
         }),
       ]),
       Animated.sequence([
-        Animated.delay(1060),
+        Animated.delay(2520),
         Animated.timing(cloudProgress, {
           toValue: 1,
-          duration: 340,
+          duration: 640,
           easing: fluidEase,
           useNativeDriver: true,
         }),
@@ -224,7 +245,7 @@ export function ReusableSplashScreen({
         }
       });
       safetyTimer = setTimeout(completeSplash, EXIT_DURATION_MS + 60);
-    }, Math.max(1200, holdDuration));
+    }, Math.max(2300, holdDuration));
 
     AccessibilityInfo.isReduceMotionEnabled()
       .then(enabled => {
@@ -237,7 +258,9 @@ export function ReusableSplashScreen({
           holdTimer = null;
         }
         legProgress.setValue(1);
+        crossbarProgress.setValue(1);
         inhalerProgress.setValue(1);
+        dockProgress.setValue(1);
         pumpProgress.setValue(0);
         puffProgress.setValue(0);
         cloudProgress.setValue(1);
@@ -262,7 +285,9 @@ export function ReusableSplashScreen({
     skipExitFade,
     containerOpacity,
     legProgress,
+    crossbarProgress,
     inhalerProgress,
+    dockProgress,
     pumpProgress,
     puffProgress,
     cloudProgress,
@@ -287,7 +312,9 @@ export function ReusableSplashScreen({
         <AerionAnimatedLogoMark
           size={logoSize}
           legProgress={legProgress}
+          crossbarProgress={crossbarProgress}
           inhalerProgress={inhalerProgress}
+          dockProgress={dockProgress}
           pumpProgress={pumpProgress}
           puffProgress={puffProgress}
           cloudProgress={cloudProgress}
@@ -322,28 +349,20 @@ export function ScreenTransitionEntry({
   const [isExiting, setIsExiting] = useState(false);
 
   const delta = useMemo(() => {
-    const origin = initialOriginRef.current;
-    if (!origin) {
-      return {
-        hasOrigin: false,
-        dx: 0,
-        dy: translateYStart,
-        startScale: scaleStart,
-      };
-    }
-    const {width: winW, height: winH} = Dimensions.get('window');
+    // Ultra-fast, zero-tremble, butter-smooth screen settle:
+    // No horizontal jumps or large scale pops that feel like shaking.
     return {
-      hasOrigin: true,
-      dx: Math.max(-165, Math.min(165, (origin.cx - winW / 2) * 0.62)),
-      dy: Math.max(-260, Math.min(260, (origin.cy - winH / 2) * 0.62)),
-      startScale: 0.76,
+      hasOrigin: false,
+      dx: 0,
+      dy: skip ? 0 : Math.min(6, Math.max(0, translateYStart)),
+      startScale: skip ? 1 : 0.985,
     };
-  }, [translateYStart, scaleStart]);
+  }, [skip, translateYStart]);
 
   const opacity = useRef(
-    new Animated.Value(skip ? 1 : delta.hasOrigin ? 0.16 : initialOpacity),
+    new Animated.Value(skip ? 1 : Math.max(0.92, initialOpacity)),
   ).current;
-  const translateX = useRef(new Animated.Value(skip ? 0 : delta.dx)).current;
+  const translateX = useRef(new Animated.Value(0)).current;
   const translateY = useRef(new Animated.Value(skip ? 0 : delta.dy)).current;
   const scale = useRef(new Animated.Value(skip ? 1 : delta.startScale)).current;
   const activeAnimRef = useRef<Animated.CompositeAnimation | null>(null);
@@ -358,91 +377,37 @@ export function ScreenTransitionEntry({
       return;
     }
 
-    let mounted = true;
-
-    const runEntry = async () => {
-      let reduced = false;
-      try {
-        reduced = Boolean(await AccessibilityInfo.isReduceMotionEnabled());
-      } catch {
-        reduced = false;
-      }
-      reducedMotionRef.current = reduced;
-      if (!mounted) {
-        return;
-      }
-
-      if (reduced) {
-        opacity.setValue(1);
-        translateX.setValue(0);
-        translateY.setValue(0);
-        scale.setValue(1);
-        return;
-      }
-
-      opacity.setValue(delta.hasOrigin ? 0.16 : initialOpacity);
-      translateX.setValue(delta.dx);
-      translateY.setValue(delta.dy);
-      scale.setValue(delta.startScale);
-
-      const animations: Animated.CompositeAnimation[] = [
-        Animated.timing(opacity, {
-          toValue: 1,
-          duration: delta.hasOrigin ? Math.round(duration * 0.7) : duration,
-          easing: SPLASH_CURVE,
-          useNativeDriver: true,
-        }),
-        Animated.timing(translateY, {
-          toValue: 0,
-          duration,
-          easing: SPLASH_CURVE,
-          useNativeDriver: true,
-        }),
-      ];
-      if (delta.dx !== 0) {
-        animations.push(
-          Animated.timing(translateX, {
-            toValue: 0,
-            duration,
-            easing: SPLASH_CURVE,
-            useNativeDriver: true,
-          }),
-        );
-      }
-      if (delta.startScale !== 1) {
-        animations.push(
-          Animated.timing(scale, {
-            toValue: 1,
-            duration,
-            easing: SPLASH_CURVE,
-            useNativeDriver: true,
-          }),
-        );
-      }
-
-      activeAnimRef.current = Animated.parallel(animations);
-      activeAnimRef.current.start();
-    };
-
-    runEntry();
+    // Start immediately without an async snap-back jump (prevents trembling/flicker!)
+    const animDuration = Math.min(150, Math.max(95, duration));
+    activeAnimRef.current = Animated.parallel([
+      Animated.timing(opacity, {
+        toValue: 1,
+        duration: animDuration,
+        easing: SPLASH_CURVE,
+        useNativeDriver: true,
+      }),
+      Animated.timing(translateY, {
+        toValue: 0,
+        duration: animDuration,
+        easing: SPLASH_CURVE,
+        useNativeDriver: true,
+      }),
+      Animated.timing(scale, {
+        toValue: 1,
+        duration: animDuration,
+        easing: SPLASH_CURVE,
+        useNativeDriver: true,
+      }),
+    ]);
+    activeAnimRef.current.start();
 
     return () => {
-      mounted = false;
       activeAnimRef.current?.stop();
       if (exitTimerRef.current) {
         clearTimeout(exitTimerRef.current);
       }
     };
-  }, [
-    skip,
-    duration,
-    initialOpacity,
-    delta,
-    opacity,
-    translateX,
-    translateY,
-    scale,
-  ]);
+  }, [skip, duration, opacity, translateX, translateY, scale]);
 
   const dismissWithCollapse = useCallback(
     (onDone: () => void) => {
@@ -460,10 +425,10 @@ export function ScreenTransitionEntry({
       setIsExiting(true);
       activeAnimRef.current?.stop();
 
-      const closeDuration = 175;
-      const targetScale = delta.hasOrigin ? 0.78 : 0.94;
-      const targetDx = delta.hasOrigin ? delta.dx * 0.75 : 0;
-      const targetDy = delta.hasOrigin ? delta.dy * 0.75 : 10;
+      const closeDuration = 120;
+      const targetScale = 0.985;
+      const targetDx = 0;
+      const targetDy = 5;
 
       let completed = false;
       const finish = () => {

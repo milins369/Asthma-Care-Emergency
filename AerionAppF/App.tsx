@@ -8,6 +8,7 @@ import {OpeningTransitionProvider} from './src/components/OpeningTransitionConte
 import {AppProvider} from './src/context/AppContext';
 import {AppNavigator} from './src/navigation/AppNavigator';
 import {registerAlarmForegroundHandler} from './src/services/alarmService';
+import {ThemeProvider} from './src/theme/ThemeContext';
 
 export function App(): React.JSX.Element {
   useEffect(() => {
@@ -18,14 +19,16 @@ export function App(): React.JSX.Element {
   return (
     <GestureHandlerRootView style={styles.root}>
       <SafeAreaProvider>
-        <AppProvider>
-          <OpeningTransitionProvider>
-            <LocationPermissionGate>
-              <AppNavigator />
-            </LocationPermissionGate>
-            <AerionOpeningOverlay />
-          </OpeningTransitionProvider>
-        </AppProvider>
+        <ThemeProvider>
+          <AppProvider>
+            <OpeningTransitionProvider>
+              <LocationPermissionGate>
+                <AppNavigator />
+              </LocationPermissionGate>
+              <AerionOpeningOverlay />
+            </OpeningTransitionProvider>
+          </AppProvider>
+        </ThemeProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );

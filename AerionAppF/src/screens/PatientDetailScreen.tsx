@@ -10,17 +10,20 @@ import {StackHeader, useHeaderMetrics} from '../components/ScreenHeaderBar';
 import {useApp} from '../context/AppContext';
 import type {RootStackParamList} from '../navigation/types';
 import {
-  COLORS,
   RADII,
   SPACING,
   TYPOGRAPHY,
   staggeredEntry,
 } from '../theme/theme';
+import {useTheme} from '../theme/ThemeContext';
+import type {ThemeColors} from '../theme/colors';
 import {formatDisplayDate, resolveStructuredName} from '../utils/validation';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'PatientDetail'>;
 
 export function PatientDetailScreen({navigation}: Props) {
+  const {colors, isDark} = useTheme();
+  const styles = React.useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const {patient, session} = useApp();
   const {contentTopPadding} = useHeaderMetrics();
   const patientName = resolveStructuredName(patient);
@@ -49,7 +52,7 @@ export function PatientDetailScreen({navigation}: Props) {
       <StatusBar
         translucent
         backgroundColor="transparent"
-        barStyle="dark-content"
+        barStyle={isDark ? 'light-content' : 'dark-content'}
       />
       <AmbientCanvasBackground />
 
@@ -62,10 +65,10 @@ export function PatientDetailScreen({navigation}: Props) {
         showsVerticalScrollIndicator={false}>
         <Animated.View entering={staggeredEntry(0)}>
           <AmbientSurface
-            backgroundColor={COLORS.tonalWarm}
+            backgroundColor={colors.tonalWarm}
             borderRadius={RADII.lg}
             style={styles.readOnlyNotice}>
-            <Lock size={16} color={COLORS.black} />
+            <Lock size={16} color={colors.black} />
             <Text style={styles.readOnlyText}>
               View-only record. Patient details can only be modified from the
               patient's own account.
@@ -75,8 +78,8 @@ export function PatientDetailScreen({navigation}: Props) {
 
         <Animated.View entering={staggeredEntry(1)}>
           <AmbientSurface
-            backgroundColor={COLORS.tonalBlue}
-            glowColor={COLORS.tonalBlueGlow}
+            backgroundColor={colors.tonalBlue}
+            glowColor={colors.tonalBlueGlow}
             borderRadius={RADII.squircle}
             style={styles.uidSurface}>
             <Text style={styles.uidLabel}>Your Patient Link Code</Text>
@@ -88,7 +91,7 @@ export function PatientDetailScreen({navigation}: Props) {
 
         <Animated.View entering={staggeredEntry(2)}>
           <AmbientSurface
-            backgroundColor={COLORS.tonalNeutral}
+            backgroundColor={colors.tonalNeutral}
             borderRadius={RADII.squircle}
             style={styles.sectionSurface}>
             <Text style={styles.cardTitle}>Personal & Medical Details</Text>
@@ -108,7 +111,7 @@ export function PatientDetailScreen({navigation}: Props) {
 
         <Animated.View entering={staggeredEntry(3)}>
           <AmbientSurface
-            backgroundColor={COLORS.tonalNeutral}
+            backgroundColor={colors.tonalNeutral}
             borderRadius={RADII.squircle}
             style={styles.sectionSurface}>
             <Text style={styles.cardTitle}>Location & Residency</Text>
@@ -136,10 +139,10 @@ export function PatientDetailScreen({navigation}: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors, isDark: boolean) => StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.white,
   },
   scrollContent: {
     paddingHorizontal: SPACING.xl,
@@ -155,7 +158,7 @@ const styles = StyleSheet.create({
   },
   readOnlyText: {
     ...TYPOGRAPHY.caption,
-    color: COLORS.black,
+    color: colors.black,
     flex: 1,
     lineHeight: 19,
   },
@@ -165,11 +168,12 @@ const styles = StyleSheet.create({
   },
   uidLabel: {
     ...TYPOGRAPHY.caption,
-    color: COLORS.textSecondary,
+    color: colors.textSecondary,
     textTransform: 'uppercase',
   },
   uidValue: {
     ...TYPOGRAPHY.heroTitle,
+    color: colors.textPrimary,
     fontSize: 24,
     letterSpacing: 2,
     marginTop: 2,
@@ -180,13 +184,14 @@ const styles = StyleSheet.create({
   },
   cardTitle: {
     ...TYPOGRAPHY.sectionTitle,
+    color: colors.textPrimary,
     fontSize: 18,
     marginBottom: SPACING.md,
   },
   fieldRow: {
     paddingVertical: SPACING.sm + 2,
     borderBottomWidth: 1,
-    borderBottomColor: COLORS.hairline,
+    borderBottomColor: colors.hairline,
   },
   fieldRowLast: {
     borderBottomWidth: 0,
@@ -194,11 +199,11 @@ const styles = StyleSheet.create({
   },
   fieldLabel: {
     ...TYPOGRAPHY.caption,
-    color: COLORS.textMuted,
+    color: colors.textMuted,
     marginBottom: 2,
   },
   fieldValue: {
     ...TYPOGRAPHY.body,
-    color: COLORS.black,
+    color: colors.black,
   },
 });

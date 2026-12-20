@@ -33,7 +33,6 @@ import {useAdaptiveKeyboardPadding} from '../hooks/useKeyboardInset';
 import type {RootStackParamList} from '../navigation/types';
 import {hasPasswordAuthProvider} from '../services/firebase';
 import {
-  COLORS,
   RADII,
   SHADOWS,
   SPACING,
@@ -41,6 +40,8 @@ import {
   fluidLayout,
   staggeredEntry,
 } from '../theme/theme';
+import {useTheme} from '../theme/ThemeContext';
+import type {ThemeColors} from '../theme/colors';
 import type {Caretaker} from '../types/models';
 import {
   buildFullName,
@@ -60,6 +61,8 @@ interface CaretakerModalErrors extends NameFieldsErrorMap {
 }
 
 export function CaretakersScreen({navigation}: Props) {
+  const {colors, isDark} = useTheme();
+  const styles = React.useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const {patient, updateCaretakers, isFirebaseLive} = useApp();
   const {contentTopPadding} = useHeaderMetrics();
   const scrollViewRef = useRef<ScrollView>(null);
@@ -223,7 +226,7 @@ export function CaretakersScreen({navigation}: Props) {
       <StatusBar
         translucent
         backgroundColor="transparent"
-        barStyle="dark-content"
+        barStyle={isDark ? 'light-content' : 'dark-content'}
       />
       <AmbientCanvasBackground />
 
@@ -249,7 +252,7 @@ export function CaretakersScreen({navigation}: Props) {
         {caretakers.length === 0 ? (
           <Animated.View entering={staggeredEntry(1)} style={styles.cardWrap}>
             <AmbientSurface
-              backgroundColor={COLORS.tonalNeutral}
+              backgroundColor={colors.tonalNeutral}
               borderRadius={RADII.squircle}
               style={styles.emptyCard}>
               <Text style={styles.emptyTitle}>No Caregivers Linked</Text>
@@ -269,7 +272,7 @@ export function CaretakersScreen({navigation}: Props) {
             style={styles.cardWrap}
             testID={`caretaker-detail-card-${index + 1}`}>
             <AmbientSurface
-              backgroundColor={COLORS.tonalNeutral}
+              backgroundColor={colors.tonalNeutral}
               borderRadius={RADII.squircle}
               style={styles.cardSurface}>
               <View style={styles.cardTop}>
@@ -281,14 +284,14 @@ export function CaretakersScreen({navigation}: Props) {
                     onPress={() => openEditModal(ct)}
                     style={styles.actionIconBtn}
                     testID={`edit-caretaker-${index + 1}`}>
-                    <Edit3 size={15} color={COLORS.black} />
+                    <Edit3 size={15} color={colors.black} />
                   </AnimatedPressable>
                   {caretakers.length > MIN_CARETAKERS ? (
                     <AnimatedPressable
                       onPress={() => handleDelete(ct)}
                       style={[styles.actionIconBtn, styles.deleteIconBtn]}
                       testID={`delete-caretaker-${index + 1}`}>
-                      <Trash2 size={15} color={COLORS.black} />
+                      <Trash2 size={15} color="#1A1D21" />
                     </AnimatedPressable>
                   ) : null}
                 </View>
@@ -315,9 +318,9 @@ export function CaretakersScreen({navigation}: Props) {
                     style={styles.copyCodePill}
                     testID={`copy-caretaker-code-${index + 1}`}>
                     {copiedId === ct.id ? (
-                      <Check size={14} color={COLORS.black} />
+                      <Check size={14} color={colors.black} />
                     ) : (
-                      <Copy size={14} color={COLORS.black} />
+                      <Copy size={14} color={colors.black} />
                     )}
                     <Text style={styles.copyCodeText}>
                       {copiedId === ct.id ? 'Copied' : 'Copy'}
@@ -334,7 +337,7 @@ export function CaretakersScreen({navigation}: Props) {
             onPress={openAddModal}
             style={styles.addBtn}
             testID="caretakers-add-btn">
-            <Plus size={18} color={COLORS.black} />
+            <Plus size={18} color={isDark ? '#1A1D21' : colors.black} />
             <Text style={styles.addBtnText}>Add Caregiver</Text>
           </AnimatedPressable>
         ) : (
@@ -369,7 +372,7 @@ export function CaretakersScreen({navigation}: Props) {
               hitSlop={{top: 8, bottom: 8, left: 8, right: 8}}
               accessibilityRole="button"
               accessibilityLabel="Close caregiver modal">
-              <X size={18} color={COLORS.black} />
+              <X size={18} color={colors.black} />
             </AnimatedPressable>
           </View>
 
@@ -466,7 +469,7 @@ export function CaretakersScreen({navigation}: Props) {
           pendingDeleteCt
             ? resolveFirstName(pendingDeleteCt) || 'this caregiver'
             : 'this caregiver'
-        } from your database record.`}
+        } from your care circle.`}
         confirmLabel={
           !isFirebaseLive || hasPasswordAuthProvider()
             ? 'Verify & Delete'
@@ -495,10 +498,10 @@ export function CaretakersScreen({navigation}: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors, isDark: boolean) => StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.white,
   },
   scrollContent: {
     paddingHorizontal: SPACING.xl,
@@ -511,6 +514,7 @@ const styles = StyleSheet.create({
   countText: {
     ...TYPOGRAPHY.screenHeader,
     fontSize: 22,
+    color: colors.textPrimary,
   },
   cardWrap: {
     marginBottom: SPACING.md,
@@ -525,14 +529,14 @@ const styles = StyleSheet.create({
     marginBottom: SPACING.sm,
   },
   badgePill: {
-    backgroundColor: COLORS.tonalBlue,
+    backgroundColor: colors.tonalBlue,
     paddingHorizontal: SPACING.md,
     paddingVertical: 4,
     borderRadius: RADII.full,
   },
   cardBadge: {
     ...TYPOGRAPHY.caption,
-    color: COLORS.black,
+    color: colors.black,
   },
   cardActions: {
     flexDirection: 'row',
@@ -542,21 +546,22 @@ const styles = StyleSheet.create({
     width: 34,
     height: 34,
     borderRadius: 17,
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.white,
     alignItems: 'center',
     justifyContent: 'center',
   },
   deleteIconBtn: {
-    backgroundColor: COLORS.warmAlert,
+    backgroundColor: colors.warmAlert,
   },
   ctName: {
     ...TYPOGRAPHY.sectionTitle,
     fontSize: 18,
     marginBottom: 4,
+    color: colors.textPrimary,
   },
   ctDetail: {
     ...TYPOGRAPHY.body,
-    color: COLORS.textSecondary,
+    color: colors.textSecondary,
   },
   emptyCard: {
     padding: SPACING.xl,
@@ -564,18 +569,19 @@ const styles = StyleSheet.create({
   emptyTitle: {
     ...TYPOGRAPHY.cardTitle,
     marginBottom: 4,
+    color: colors.textPrimary,
   },
   emptyBody: {
     ...TYPOGRAPHY.body,
     fontSize: 14,
-    color: COLORS.textSecondary,
+    color: colors.textSecondary,
     lineHeight: 20,
   },
   linkCodeBox: {
     marginTop: SPACING.md,
     paddingTop: SPACING.md,
     borderTopWidth: 1,
-    borderTopColor: COLORS.hairline,
+    borderTopColor: colors.hairline,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -586,7 +592,7 @@ const styles = StyleSheet.create({
   },
   linkCodeLabel: {
     ...TYPOGRAPHY.caption,
-    color: COLORS.textMuted,
+    color: colors.textMuted,
     textTransform: 'uppercase',
     fontSize: 11,
   },
@@ -595,6 +601,7 @@ const styles = StyleSheet.create({
     fontSize: 16,
     letterSpacing: 1.4,
     marginTop: 2,
+    color: colors.textPrimary,
   },
   linkCodeActions: {
     flexDirection: 'row',
@@ -605,31 +612,31 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.white,
     borderRadius: RADII.full,
     paddingHorizontal: SPACING.md,
     paddingVertical: 7,
   },
   copyCodeText: {
     ...TYPOGRAPHY.caption,
-    color: COLORS.black,
+    color: colors.black,
   },
   addBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
-    backgroundColor: COLORS.primaryAccent,
+    backgroundColor: colors.primaryAccent,
     borderRadius: RADII.full,
     minHeight: 54,
     marginTop: SPACING.md,
   },
   addBtnText: {
     ...TYPOGRAPHY.primaryButton,
-    color: COLORS.black,
+    color: isDark ? '#1A1D21' : colors.black,
   },
   limitBanner: {
-    backgroundColor: COLORS.tonalWarm,
+    backgroundColor: colors.tonalWarm,
     borderRadius: RADII.full,
     padding: SPACING.md,
     alignItems: 'center',
@@ -637,16 +644,16 @@ const styles = StyleSheet.create({
   },
   limitBannerText: {
     ...TYPOGRAPHY.caption,
-    color: COLORS.black,
+    color: isDark ? '#E6E8EB' : colors.black,
   },
   modalCard: {
-    backgroundColor: 'rgba(255, 255, 255, 0.94)',
+    backgroundColor: isDark ? colors.surface3 : 'rgba(255, 255, 255, 0.94)',
     borderWidth: 1,
     borderColor: 'rgba(168, 207, 240, 0.45)',
     borderRadius: RADII.xl,
     padding: SPACING.xl,
     maxHeight: '94%',
-    ...SHADOWS.elevated,
+    ...(isDark ? {} : SHADOWS.elevated),
   },
   modalScrollContent: {
     paddingBottom: SPACING.xs,
@@ -660,19 +667,20 @@ const styles = StyleSheet.create({
   modalTitle: {
     ...TYPOGRAPHY.sectionTitle,
     fontSize: 20,
+    color: colors.textPrimary,
   },
   modalCloseBtn: {
     width: 34,
     height: 34,
     borderRadius: 17,
-    backgroundColor: COLORS.tonalNeutral,
+    backgroundColor: colors.tonalNeutral,
     alignItems: 'center',
     justifyContent: 'center',
   },
   errorText: {
     ...TYPOGRAPHY.caption,
     fontSize: 12,
-    color: COLORS.errorRed,
+    color: colors.errorRed,
     marginBottom: SPACING.sm,
     marginLeft: 6,
   },

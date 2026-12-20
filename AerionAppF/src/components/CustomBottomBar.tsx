@@ -24,8 +24,9 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
+import {useTheme} from '../theme/ThemeContext';
+import type {ThemeColors} from '../theme/colors';
 import {
-  COLORS,
   FONT_FAMILIES,
   MOTION,
   RADII,
@@ -84,6 +85,11 @@ export function CustomBottomBar({
   caretakers = [],
   patientName = 'Patient',
 }: CustomBottomBarProps) {
+  const {colors, isDark} = useTheme();
+  const styles = React.useMemo(
+    () => createStyles(colors, isDark),
+    [colors, isDark],
+  );
   const reduceMotion = useReducedMotion();
   const openingTransition = useOpeningTransition();
   const sosAnchorRef = useRef<View | null>(null);
@@ -201,10 +207,10 @@ export function CustomBottomBar({
       progress,
       [0, 0.35, 0.75, 1],
       [
-        COLORS.black,
-        COLORS.emergencyRedMid,
-        COLORS.emergencyRed,
-        COLORS.emergencyRedDeep,
+        isDark ? '#262A31' : '#000000',
+        colors.emergencyRedMid,
+        colors.emergencyRed,
+        colors.emergencyRedDeep,
       ],
     );
 
@@ -218,7 +224,7 @@ export function CustomBottomBar({
   });
 
   const sosTextAnimatedStyle = useAnimatedStyle(() => ({
-    color: COLORS.white,
+    color: '#FFFFFF',
   }));
 
   const idleBreathStyle = useAnimatedStyle(() => ({
@@ -280,7 +286,11 @@ export function CustomBottomBar({
     const backgroundColor = interpolateColor(
       progress,
       [0, 0.4, 1],
-      [COLORS.black, COLORS.emergencyRedMid, COLORS.emergencyRedDeep],
+      [
+        isDark ? '#262A31' : '#000000',
+        colors.emergencyRedMid,
+        colors.emergencyRedDeep,
+      ],
     );
     return {
       height,
@@ -324,19 +334,12 @@ export function CustomBottomBar({
           <View
             style={[styles.tabIconPill, isActive && styles.tabIconPillActive]}>
             <Icon
-              size={25}
-              color={COLORS.black}
-              strokeWidth={isActive ? 1.65 : 1.45}
+              size={30}
+              color={isActive && isDark ? '#1A1D21' : colors.textPrimary}
+              strokeWidth={isActive ? 1.7 : 1.5}
             />
           </View>
         </PopBadge>
-        <Text
-          style={[styles.tabLabel, isActive && styles.tabLabelActive]}
-          numberOfLines={1}
-          adjustsFontSizeToFit
-          minimumFontScale={0.78}>
-          {label}
-        </Text>
       </AnimatedPressable>
     );
   };
@@ -349,7 +352,7 @@ export function CustomBottomBar({
         style={[styles.trackOverlayWrapper, trackAnimatedStyle]}>
         <View style={styles.trackShell}>
           <View style={styles.trackHeaderPill}>
-            <ChevronUp size={15} color={COLORS.emergencyRedDeep} />
+            <ChevronUp size={15} color={isDark ? colors.emergencyRed : colors.emergencyRedDeep} />
             <Text style={styles.trackInstruction}>
               Swipe up to mid-screen for SOS
             </Text>
@@ -357,7 +360,7 @@ export function CustomBottomBar({
           <View style={styles.trackRail}>
             <FrostedGlassLayer
               blurRadius={32}
-              tintColor={COLORS.emergencyRed}
+              tintColor={colors.emergencyRed}
               veilOpacity={0.5}
             />
             <View style={styles.thresholdMarker} />
@@ -499,7 +502,7 @@ export function CustomBottomBar({
         <View style={styles.modalCard} testID="emergency-confirmation-modal">
           <View style={styles.modalTopRow}>
             <View style={styles.alertIconCircle}>
-              <ShieldAlert size={24} color={COLORS.emergencyRed} />
+              <ShieldAlert size={24} color={colors.emergencyRed} />
             </View>
             <AnimatedPressable
               onPress={handleConfirmNo}
@@ -507,7 +510,7 @@ export function CustomBottomBar({
               hitSlop={{top: 8, bottom: 8, left: 8, right: 8}}
               accessibilityRole="button"
               accessibilityLabel="Close emergency confirmation">
-              <X size={18} color={COLORS.black} />
+              <X size={18} color={colors.textPrimary} />
             </AnimatedPressable>
           </View>
 
@@ -546,9 +549,15 @@ export function CustomBottomBar({
 
               <AnimatedPressable
                 onPress={() => callNumber('112')}
-                style={styles.emergencyDialBtn}>
-                <Phone size={18} color={COLORS.white} />
-                <Text style={styles.emergencyDialText}>
+                style={styles.emergencyDialBtn}
+                accessibilityRole="button"
+                accessibilityLabel="Call Emergency Services 112">
+                <Phone size={18} color={colors.emergencyOnFill} />
+                <Text
+                  style={styles.emergencyDialText}
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.82}>
                   Call Emergency Services (112)
                 </Text>
               </AnimatedPressable>
@@ -568,7 +577,7 @@ export function CustomBottomBar({
                         <Text style={styles.ctPhone}>{ct.phone}</Text>
                       </View>
                       <View style={styles.callBadge}>
-                        <Phone size={14} color={COLORS.white} />
+                        <Phone size={14} color={colors.emergencyOnFill} />
                         <Text style={styles.callBadgeText}>
                           Call {resolveFirstName(ct) || 'Caregiver'}
                         </Text>
@@ -594,7 +603,7 @@ export function CustomBottomBar({
 
 export const SwipeUpSOS = CustomBottomBar;
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors, isDark: boolean) => StyleSheet.create({
   dockAnchor: {
     position: 'absolute',
     bottom: DOCK_BOTTOM_OFFSET,
@@ -603,21 +612,27 @@ const styles = StyleSheet.create({
     height: DOCK_HEIGHT,
     justifyContent: 'center',
     zIndex: 40,
+    elevation: 40,
   },
   floatingDock: {
     height: DOCK_HEIGHT,
     borderRadius: RADII.full,
     backgroundColor: 'transparent',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.85)',
+    borderColor: isDark
+      ? 'rgba(255, 255, 255, 0.12)'
+      : 'rgba(255, 255, 255, 0.85)',
     overflow: 'hidden',
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: SPACING.sm + 2,
-    ...SHADOWS.floatingDock,
+    paddingVertical: 0,
+    zIndex: 1,
+    ...(isDark ? {elevation: 1} : SHADOWS.floatingDock),
   },
   sideGroup: {
     flex: 1,
+    height: '100%',
     flexDirection: 'row',
     justifyContent: 'space-around',
     alignItems: 'center',
@@ -628,32 +643,21 @@ const styles = StyleSheet.create({
   },
   tabButton: {
     flex: 1,
+    height: '100%',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 3,
-    paddingHorizontal: 1,
+    paddingVertical: 0,
+    paddingHorizontal: 2,
   },
   tabIconPill: {
-    paddingHorizontal: 9,
-    paddingVertical: 4,
-    borderRadius: RADII.full,
-    marginBottom: 2,
+    width: 46,
+    height: 46,
+    borderRadius: 23,
     alignItems: 'center',
     justifyContent: 'center',
   },
   tabIconPillActive: {
-    backgroundColor: COLORS.primaryAccent,
-  },
-  tabLabel: {
-    ...TYPOGRAPHY.caption,
-    fontSize: 9.5,
-    lineHeight: 11,
-    includeFontPadding: false,
-    textAlign: 'center',
-    color: COLORS.textMuted,
-  },
-  tabLabelActive: {
-    color: COLORS.black,
+    backgroundColor: colors.primaryAccent,
   },
   sosWrapper: {
     position: 'absolute',
@@ -663,37 +667,40 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     zIndex: 50,
+    elevation: 50,
   },
   idleBreathRing: {
     position: 'absolute',
     width: SOS_SIZE,
     height: SOS_SIZE,
     borderRadius: SOS_SIZE / 2,
-    backgroundColor: COLORS.emergencyRedGlow,
+    backgroundColor: colors.emergencyRedGlow,
   },
   pulseRingOuter: {
     position: 'absolute',
     width: SOS_SIZE,
     height: SOS_SIZE,
     borderRadius: SOS_SIZE / 2,
-    backgroundColor: COLORS.emergencyRedGlow,
+    backgroundColor: colors.emergencyRedGlow,
   },
   pulseRingInner: {
     position: 'absolute',
     width: SOS_SIZE,
     height: SOS_SIZE,
     borderRadius: SOS_SIZE / 2,
-    backgroundColor: COLORS.emergencyRedDeepGlow,
+    backgroundColor: colors.emergencyRedDeepGlow,
   },
   sosOrb: {
     width: SOS_SIZE,
     height: SOS_SIZE,
     borderRadius: SOS_SIZE / 2,
-    borderWidth: 3.5,
-    borderColor: COLORS.white,
+    borderWidth: 3,
+    borderColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
-    ...SHADOWS.elevated,
+    overflow: 'hidden',
+    zIndex: 52,
+    ...(isDark ? {elevation: 22} : SHADOWS.elevated),
   },
   sosText: {
     fontFamily: FONT_FAMILIES.title,
@@ -719,16 +726,18 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    backgroundColor: COLORS.emergencyRedSoft,
+    backgroundColor: colors.emergencyRedSoft,
     borderRadius: RADII.full,
     paddingHorizontal: SPACING.lg,
     paddingVertical: 7,
     marginBottom: SPACING.sm,
-    ...SHADOWS.subtle,
+    borderWidth: isDark ? 1 : 0,
+    borderColor: colors.emergencyBorder,
+    ...(isDark ? {} : SHADOWS.subtle),
   },
   trackInstruction: {
     ...TYPOGRAPHY.caption,
-    color: COLORS.emergencyRedDeep,
+    color: isDark ? colors.emergencyRed : colors.emergencyRedDeep,
   },
   trackRail: {
     width: 70,
@@ -736,11 +745,11 @@ const styles = StyleSheet.create({
     borderRadius: 35,
     backgroundColor: 'transparent',
     borderWidth: 1,
-    borderColor: 'rgba(211, 47, 47, 0.35)',
+    borderColor: colors.emergencyBorder,
     justifyContent: 'flex-end',
     alignItems: 'center',
     overflow: 'hidden',
-    ...SHADOWS.subtle,
+    ...(isDark ? {} : SHADOWS.subtle),
   },
   thresholdMarker: {
     position: 'absolute',
@@ -749,7 +758,7 @@ const styles = StyleSheet.create({
     right: 14,
     height: 2,
     borderRadius: 1,
-    backgroundColor: COLORS.emergencyRed,
+    backgroundColor: colors.emergencyRed,
     opacity: 0.45,
   },
   trackProgressFill: {
@@ -760,24 +769,26 @@ const styles = StyleSheet.create({
     position: 'absolute',
     bottom: DOCK_HEIGHT + DOCK_BOTTOM_OFFSET + 36,
     alignSelf: 'center',
-    backgroundColor: COLORS.emergencyRedDeep,
+    backgroundColor: colors.emergencyRedDeep,
     paddingHorizontal: SPACING.lg,
     paddingVertical: SPACING.sm,
     borderRadius: RADII.full,
     zIndex: 45,
-    ...SHADOWS.subtle,
+    ...(isDark ? {} : SHADOWS.subtle),
   },
   tapHintText: {
     ...TYPOGRAPHY.caption,
-    color: COLORS.white,
+    color: '#FFFFFF',
   },
   modalCard: {
-    backgroundColor: 'rgba(255, 255, 255, 0.94)',
+    backgroundColor: isDark ? colors.surface3 : 'rgba(255, 255, 255, 0.94)',
     borderRadius: RADII.xl,
+    borderWidth: isDark ? 1 : 0,
+    borderColor: isDark ? colors.modalBorderSubtle : 'transparent',
     borderTopWidth: 5,
-    borderTopColor: COLORS.emergencyRed,
+    borderTopColor: colors.emergencyRed,
     padding: SPACING.xl,
-    ...SHADOWS.elevated,
+    ...(isDark ? {} : SHADOWS.elevated),
   },
   modalTopRow: {
     flexDirection: 'row',
@@ -789,7 +800,7 @@ const styles = StyleSheet.create({
     width: 50,
     height: 50,
     borderRadius: 25,
-    backgroundColor: COLORS.emergencyRedSoft,
+    backgroundColor: colors.emergencyRedSoft,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -797,18 +808,19 @@ const styles = StyleSheet.create({
     width: 34,
     height: 34,
     borderRadius: 17,
-    backgroundColor: COLORS.tonalNeutral,
+    backgroundColor: colors.tonalNeutral,
     alignItems: 'center',
     justifyContent: 'center',
   },
   modalTitle: {
     ...TYPOGRAPHY.screenHeader,
+    color: colors.textPrimary,
     fontSize: 22,
     marginBottom: SPACING.xs,
   },
   modalSubtitle: {
     ...TYPOGRAPHY.body,
-    color: COLORS.textSecondary,
+    color: colors.textSecondary,
     marginBottom: SPACING.xl,
   },
   modalActions: {
@@ -823,20 +835,29 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: SPACING.sm,
-    backgroundColor: COLORS.emergencyRed,
+    minHeight: 52,
+    paddingHorizontal: SPACING.lg,
+    paddingVertical: SPACING.md,
+    backgroundColor: isDark ? colors.emergencyRedDeep : colors.emergencyRed,
     borderRadius: RADII.full,
-    paddingVertical: SPACING.md + 2,
+    overflow: 'hidden',
+    borderWidth: isDark ? 1 : 0,
+    borderColor: isDark ? colors.emergencyBorder : 'transparent',
     marginBottom: SPACING.lg,
   },
   emergencyDialText: {
     ...TYPOGRAPHY.primaryButton,
-    color: COLORS.white,
+    color: isDark ? '#E6E8EB' : '#FFFFFF',
+    flexShrink: 1,
+    includeFontPadding: false,
+    textAlign: 'center',
   },
   caretakerCallList: {
     marginBottom: SPACING.lg,
   },
   caretakerHeader: {
     ...TYPOGRAPHY.sectionHeadingLabel,
+    color: colors.textSecondary,
     textTransform: 'uppercase',
     marginBottom: SPACING.sm,
   },
@@ -845,23 +866,25 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     borderRadius: RADII.lg,
-    backgroundColor: COLORS.emergencyRedSoft,
+    backgroundColor: colors.emergencyRedSoft,
+    borderWidth: isDark ? 1 : 0,
+    borderColor: colors.emergencyBorder,
     padding: SPACING.md,
     marginBottom: SPACING.sm,
   },
   ctName: {
     ...TYPOGRAPHY.cardTitle,
-    color: COLORS.black,
+    color: colors.textPrimary,
   },
   ctPhone: {
     ...TYPOGRAPHY.caption,
-    color: COLORS.textSecondary,
+    color: colors.textSecondary,
   },
   callBadge: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: COLORS.emergencyRed,
+    backgroundColor: colors.emergencyRed,
     paddingHorizontal: SPACING.md,
     paddingVertical: 7,
     borderRadius: RADII.full,
@@ -872,7 +895,7 @@ const styles = StyleSheet.create({
     lineHeight: 16,
     includeFontPadding: false,
     textAlignVertical: 'center',
-    color: COLORS.white,
+    color: colors.emergencyOnFill,
   },
   closeBtn: {
     marginTop: SPACING.xs,

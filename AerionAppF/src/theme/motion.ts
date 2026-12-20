@@ -78,30 +78,30 @@ export const SPLASH_MOTION = {
 } as const;
 
 export const TRANSITION_MOTION = {
-  pressScale: 0.965,
-  pressInDurationMs: 90,
-  pressOutDurationMs: 160,
-  hoverScale: 1.015,
+  pressScale: 0.97,
+  pressInDurationMs: 70,
+  pressOutDurationMs: 120,
+  hoverScale: 1.012,
   hoverLiftY: -1,
-  hoverDurationMs: 150,
-  screenInDurationMs: 320,
-  screenInTranslateY: 10,
-  tabFadeDurationMs: 240,
-  stepTransitionDurationMs: 260,
-  stepPillDurationMs: 300,
-  drawerOpenDurationMs: 280,
-  drawerCloseDurationMs: 210,
-  validationShakeDurationMs: 280,
+  hoverDurationMs: 120,
+  screenInDurationMs: 145,
+  screenInTranslateY: 6,
+  tabFadeDurationMs: 130,
+  stepTransitionDurationMs: 140,
+  stepPillDurationMs: 180,
+  drawerOpenDurationMs: 170,
+  drawerCloseDurationMs: 135,
+  validationShakeDurationMs: 240,
 } as const;
 
 export const POPUP_MOTION = {
-  backdropInDurationMs: 220,
-  openDurationMs: 290,
-  openTranslateY: 16,
-  openScale: 0.93,
-  closeDurationMs: 180,
-  closeTranslateY: 10,
-  closeScale: 0.96,
+  backdropInDurationMs: 130,
+  openDurationMs: 165,
+  openTranslateY: 10,
+  openScale: 0.965,
+  closeDurationMs: 115,
+  closeTranslateY: 6,
+  closeScale: 0.98,
 } as const;
 
 export const MOTION = {

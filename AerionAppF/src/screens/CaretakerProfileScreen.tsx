@@ -26,7 +26,6 @@ import {useApp} from '../context/AppContext';
 import {useAdaptiveKeyboardPadding} from '../hooks/useKeyboardInset';
 import type {RootStackParamList} from '../navigation/types';
 import {
-  COLORS,
   RADII,
   SPACING,
   TYPOGRAPHY,
@@ -34,11 +33,15 @@ import {
   bannerExit,
   staggeredEntry,
 } from '../theme/theme';
+import {useTheme} from '../theme/ThemeContext';
+import type {ThemeColors} from '../theme/colors';
 import {resolveStructuredName} from '../utils/validation';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'CaretakerProfile'>;
 
 export function CaretakerProfileScreen({navigation}: Props) {
+  const {colors, isDark} = useTheme();
+  const styles = React.useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const {session, updateCaretakerName} = useApp();
   const {contentTopPadding} = useHeaderMetrics();
   const {contentBottomPadding, onKeyboardContainerLayout} =
@@ -90,7 +93,7 @@ export function CaretakerProfileScreen({navigation}: Props) {
       <StatusBar
         translucent
         backgroundColor="transparent"
-        barStyle="dark-content"
+        barStyle={isDark ? 'light-content' : 'dark-content'}
       />
       <AmbientCanvasBackground />
 
@@ -112,7 +115,7 @@ export function CaretakerProfileScreen({navigation}: Props) {
           showsVerticalScrollIndicator={false}>
           <Animated.View entering={staggeredEntry(0)}>
             <AmbientSurface
-              backgroundColor={COLORS.tonalBlue}
+              backgroundColor={colors.tonalBlue}
               borderRadius={RADII.lg}
               style={styles.infoBanner}>
               <Text style={styles.infoBannerText}>
@@ -157,7 +160,7 @@ export function CaretakerProfileScreen({navigation}: Props) {
               value={caretaker?.phone ?? ''}
               editable={false}
               style={styles.lockedInput}
-              rightAdornment={<Lock size={16} color={COLORS.textMuted} />}
+              rightAdornment={<Lock size={16} color={colors.textMuted} />}
               testID="caretaker-profile-phone-readonly"
             />
 
@@ -166,7 +169,7 @@ export function CaretakerProfileScreen({navigation}: Props) {
               value={caretaker?.email ?? ''}
               editable={false}
               style={styles.lockedInput}
-              rightAdornment={<Lock size={16} color={COLORS.textMuted} />}
+              rightAdornment={<Lock size={16} color={colors.textMuted} />}
               testID="caretaker-profile-email-readonly"
             />
 
@@ -175,7 +178,7 @@ export function CaretakerProfileScreen({navigation}: Props) {
               value={caretaker?.linkCode ?? session?.linkCode ?? ''}
               editable={false}
               style={styles.lockedInput}
-              rightAdornment={<Lock size={16} color={COLORS.textMuted} />}
+              rightAdornment={<Lock size={16} color={colors.textMuted} />}
               testID="caretaker-profile-code-readonly"
             />
           </Animated.View>
@@ -187,7 +190,7 @@ export function CaretakerProfileScreen({navigation}: Props) {
               style={styles.successBanner}
               testID="caretaker-profile-saved-banner">
               <PopBadge activeKey={savedBanner}>
-                <CheckCircle2 size={16} color={COLORS.black} />
+                <CheckCircle2 size={16} color={colors.black} />
               </PopBadge>
               <Text style={styles.successText}>Name updated successfully.</Text>
             </Animated.View>
@@ -215,10 +218,10 @@ export function CaretakerProfileScreen({navigation}: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors, isDark: boolean) => StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.white,
   },
   flex: {
     flex: 1,
@@ -234,24 +237,24 @@ const styles = StyleSheet.create({
   },
   infoBannerText: {
     ...TYPOGRAPHY.caption,
-    color: COLORS.black,
+    color: colors.black,
     lineHeight: 19,
   },
   lockedInput: {
-    color: COLORS.textSecondary,
+    color: colors.textSecondary,
   },
   successBanner: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: COLORS.tonalBlue,
+    backgroundColor: colors.tonalBlue,
     borderRadius: RADII.lg,
     padding: SPACING.md,
     marginBottom: SPACING.md,
   },
   successText: {
     ...TYPOGRAPHY.body,
-    color: COLORS.black,
+    color: colors.black,
   },
   saveBtn: {
     marginTop: SPACING.md,

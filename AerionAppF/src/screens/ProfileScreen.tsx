@@ -11,6 +11,7 @@ import {
   View,
 } from 'react-native';
 import Animated from 'react-native-reanimated';
+import {AerionAlertModal} from '../components/AerionAlertModal';
 import {AerionDatePickerModal} from '../components/AerionDatePickerModal';
 import {AmbientCanvasBackground} from '../components/AmbientCanvasBackground';
 import {AmbientSurface} from '../components/AmbientSurface';
@@ -38,7 +39,6 @@ import {
   hasPasswordAuthProvider,
 } from '../services/firebase';
 import {
-  COLORS,
   FONT_FAMILIES,
   RADII,
   SPACING,
@@ -49,6 +49,8 @@ import {
   smoothFadeIn,
   staggeredEntry,
 } from '../theme/theme';
+import {useTheme} from '../theme/ThemeContext';
+import type {ThemeColors} from '../theme/colors';
 import type {LocationData} from '../types/models';
 import {
   buildFullName,
@@ -73,6 +75,8 @@ interface ProfileErrors extends NameFieldsErrorMap {
 }
 
 export function ProfileScreen({navigation}: Props) {
+  const {colors, isDark} = useTheme();
+  const styles = React.useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const {patient, updateProfile, isFirebaseLive} = useApp();
   const {contentTopPadding} = useHeaderMetrics();
   const {contentBottomPadding, onKeyboardContainerLayout} =
@@ -314,7 +318,7 @@ export function ProfileScreen({navigation}: Props) {
       <StatusBar
         translucent
         backgroundColor="transparent"
-        barStyle="dark-content"
+        barStyle={isDark ? 'light-content' : 'dark-content'}
       />
       <AmbientCanvasBackground />
 
@@ -340,8 +344,8 @@ export function ProfileScreen({navigation}: Props) {
             {/* Ambient Caregiver Link Codes Banner */}
             <Animated.View entering={staggeredEntry(0)}>
               <AmbientSurface
-                backgroundColor={COLORS.tonalBlue}
-                glowColor={COLORS.tonalBlueGlow}
+                backgroundColor={colors.tonalBlue}
+                glowColor={colors.tonalBlueGlow}
                 borderRadius={RADII.squircle}
                 style={styles.uidSurface}>
                 <View style={styles.uidLeft}>
@@ -366,7 +370,7 @@ export function ProfileScreen({navigation}: Props) {
                   testID="profile-manage-caretakers-btn"
                   accessibilityRole="button"
                   accessibilityLabel="Manage caregivers and link codes">
-                  <Users size={15} color={COLORS.black} />
+                  <Users size={15} color={colors.black} />
                   <Text style={styles.copyBtnText}>Manage</Text>
                 </AnimatedPressable>
               </AmbientSurface>
@@ -379,7 +383,7 @@ export function ProfileScreen({navigation}: Props) {
                 style={styles.successBanner}
                 testID="profile-saved-banner">
                 <PopBadge activeKey={savedBanner}>
-                  <CheckCircle2 size={16} color={COLORS.black} />
+                  <CheckCircle2 size={16} color={colors.black} />
                 </PopBadge>
                 <Text style={styles.successText}>
                   Profile changes saved.
@@ -395,7 +399,7 @@ export function ProfileScreen({navigation}: Props) {
                 /* VIEW-ONLY SUMMARY MODE (Default) */
                 <View testID="profile-view-mode">
                   <AmbientSurface
-                    backgroundColor={COLORS.tonalNeutral}
+                    backgroundColor={colors.tonalNeutral}
                     borderRadius={RADII.squircle}
                     style={styles.viewSectionSurface}>
                     <Text style={styles.sectionTitle}>Personal Details</Text>
@@ -423,7 +427,7 @@ export function ProfileScreen({navigation}: Props) {
                   </AmbientSurface>
 
                   <AmbientSurface
-                    backgroundColor={COLORS.tonalNeutral}
+                    backgroundColor={colors.tonalNeutral}
                     borderRadius={RADII.squircle}
                     style={styles.viewSectionSurface}>
                     <Text style={styles.sectionTitle}>Blood Group</Text>
@@ -434,7 +438,12 @@ export function ProfileScreen({navigation}: Props) {
                             ? styles.selectedValuePill
                             : styles.emptyValuePill
                         }>
-                        <Text style={styles.selectedValueText}>
+                        <Text
+                          style={
+                            activeBloodGroup
+                              ? styles.selectedValueText
+                              : styles.emptyValueText
+                          }>
                           {activeBloodGroup || 'Not selected'}
                         </Text>
                       </View>
@@ -442,7 +451,7 @@ export function ProfileScreen({navigation}: Props) {
                   </AmbientSurface>
 
                   <AmbientSurface
-                    backgroundColor={COLORS.tonalNeutral}
+                    backgroundColor={colors.tonalNeutral}
                     borderRadius={RADII.squircle}
                     style={styles.viewSectionSurface}>
                     <Text style={styles.sectionTitle}>
@@ -468,7 +477,7 @@ export function ProfileScreen({navigation}: Props) {
                   </AmbientSurface>
 
                   <AmbientSurface
-                    backgroundColor={COLORS.tonalNeutral}
+                    backgroundColor={colors.tonalNeutral}
                     borderRadius={RADII.squircle}
                     style={styles.viewSectionSurface}>
                     <Text style={styles.sectionTitle}>
@@ -554,7 +563,7 @@ export function ProfileScreen({navigation}: Props) {
                       <Text style={styles.dobValue}>
                         {dob ? formatDisplayDate(dob) : 'YYYY-MM-DD'}
                       </Text>
-                      <Calendar size={18} color={COLORS.textSecondary} />
+                      <Calendar size={18} color={colors.textSecondary} />
                     </AnimatedPressable>
                   </View>
 
@@ -681,7 +690,7 @@ export function ProfileScreen({navigation}: Props) {
                 onPress={handleStartEdit}
                 style={styles.headerEditPill}
                 testID="profile-header-edit-btn">
-                <Edit3 size={14} color={COLORS.black} />
+                <Edit3 size={14} color={colors.black} />
                 <Text style={styles.headerEditText}>Edit</Text>
               </AnimatedPressable>
             ) : (
@@ -706,12 +715,17 @@ export function ProfileScreen({navigation}: Props) {
         onClose={() => setShowDobPicker(false)}
       />
 
-      <PasswordConfirmModal
+      <AerionAlertModal
         visible={activeModal === 'password-confirm'}
-        hasPasswordProvider={!isFirebaseLive || hasPasswordAuthProvider()}
-        onConfirmed={() => performProfileSave()}
-        onForgotPassword={() => setActiveModal('forgot-password')}
-        onClose={() => setActiveModal('none')}
+        title="Confirm Changes"
+        message="Do you want to confirm changes?"
+        confirmLabel="Yes"
+        cancelLabel="No"
+        onCancel={() => setActiveModal('none')}
+        onConfirm={() => {
+          setActiveModal('none');
+          performProfileSave();
+        }}
       />
 
       <ForgotPasswordModal
@@ -727,10 +741,10 @@ export function ProfileScreen({navigation}: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors, isDark: boolean) => StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.white,
   },
   flex: {
     flex: 1,
@@ -744,7 +758,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    backgroundColor: COLORS.primaryAccent,
+    backgroundColor: colors.primaryAccent,
     borderRadius: RADII.full,
     paddingHorizontal: SPACING.md,
     paddingVertical: 7,
@@ -753,10 +767,10 @@ const styles = StyleSheet.create({
     ...TYPOGRAPHY.caption,
     fontFamily: FONT_FAMILIES.title,
     fontSize: 13,
-    color: COLORS.black,
+    color: isDark ? '#1A1D21' : colors.black,
   },
   headerCancelPill: {
-    backgroundColor: COLORS.tonalNeutral,
+    backgroundColor: colors.tonalNeutral,
     borderRadius: RADII.full,
     paddingHorizontal: SPACING.md,
     paddingVertical: 7,
@@ -765,7 +779,7 @@ const styles = StyleSheet.create({
     ...TYPOGRAPHY.caption,
     fontFamily: FONT_FAMILIES.title,
     fontSize: 13,
-    color: COLORS.black,
+    color: colors.black,
   },
   uidSurface: {
     flexDirection: 'row',
@@ -780,43 +794,44 @@ const styles = StyleSheet.create({
   },
   uidLabel: {
     ...TYPOGRAPHY.caption,
-    color: COLORS.textSecondary,
+    color: colors.textSecondary,
     textTransform: 'uppercase',
   },
   caretakerBannerTitle: {
     ...TYPOGRAPHY.sectionTitle,
+    color: colors.textPrimary,
     fontSize: 21,
     marginVertical: 3,
   },
   uidHelper: {
     ...TYPOGRAPHY.caption,
-    color: COLORS.textSecondary,
+    color: colors.textSecondary,
   },
   copyBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.white,
     borderRadius: RADII.full,
     paddingHorizontal: SPACING.md + 2,
     paddingVertical: SPACING.sm + 1,
   },
   copyBtnText: {
     ...TYPOGRAPHY.label,
-    color: COLORS.black,
+    color: colors.black,
   },
   successBanner: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: COLORS.tonalBlue,
+    backgroundColor: colors.tonalBlue,
     borderRadius: RADII.lg,
     padding: SPACING.md,
     marginBottom: SPACING.lg,
   },
   successText: {
     ...TYPOGRAPHY.body,
-    color: COLORS.black,
+    color: colors.black,
   },
   viewSectionSurface: {
     padding: SPACING.xl,
@@ -825,7 +840,7 @@ const styles = StyleSheet.create({
   viewFieldRow: {
     paddingVertical: SPACING.sm + 2,
     borderBottomWidth: 1,
-    borderBottomColor: COLORS.hairline,
+    borderBottomColor: colors.hairline,
   },
   viewFieldRowLast: {
     borderBottomWidth: 0,
@@ -833,25 +848,25 @@ const styles = StyleSheet.create({
   },
   viewFieldLabel: {
     ...TYPOGRAPHY.caption,
-    color: COLORS.textMuted,
+    color: colors.textMuted,
     marginBottom: 2,
   },
   viewFieldValue: {
     ...TYPOGRAPHY.body,
-    color: COLORS.black,
+    color: colors.black,
   },
   selectedPillRow: {
     flexDirection: 'row',
     alignItems: 'center',
   },
   selectedValuePill: {
-    backgroundColor: COLORS.primaryAccent,
+    backgroundColor: colors.primaryAccent,
     borderRadius: RADII.full,
     paddingHorizontal: SPACING.lg,
     paddingVertical: SPACING.sm,
   },
   emptyValuePill: {
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.white,
     borderRadius: RADII.full,
     paddingHorizontal: SPACING.lg,
     paddingVertical: SPACING.sm,
@@ -859,22 +874,28 @@ const styles = StyleSheet.create({
   selectedValueText: {
     ...TYPOGRAPHY.label,
     fontFamily: FONT_FAMILIES.title,
-    color: COLORS.black,
+    color: isDark ? '#1A1D21' : colors.black,
+  },
+  emptyValueText: {
+    ...TYPOGRAPHY.label,
+    fontFamily: FONT_FAMILIES.title,
+    color: colors.textSecondary,
   },
   emptyValueNote: {
     ...TYPOGRAPHY.body,
-    color: COLORS.textMuted,
+    color: colors.textMuted,
   },
   editBottomBtn: {
     marginTop: SPACING.sm,
   },
   sectionTitle: {
     ...TYPOGRAPHY.sectionTitle,
+    color: colors.textPrimary,
     marginBottom: SPACING.md,
   },
   hairline: {
     height: 1,
-    backgroundColor: COLORS.hairline,
+    backgroundColor: colors.hairline,
     marginVertical: SPACING.xl,
   },
   bloodGroupSection: {
@@ -885,7 +906,7 @@ const styles = StyleSheet.create({
   },
   dobLabel: {
     ...TYPOGRAPHY.label,
-    color: COLORS.textSecondary,
+    color: colors.textSecondary,
     marginBottom: 6,
     marginLeft: 4,
   },
@@ -896,11 +917,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: COLORS.tonalNeutral,
+    backgroundColor: colors.tonalNeutral,
   },
   dobValue: {
     ...TYPOGRAPHY.body,
-    color: COLORS.black,
+    color: colors.black,
   },
   pillCloud: {
     flexDirection: 'row',
@@ -912,14 +933,14 @@ const styles = StyleSheet.create({
   },
   residencyQuestion: {
     ...TYPOGRAPHY.label,
-    color: COLORS.textSecondary,
+    color: colors.textSecondary,
     marginTop: SPACING.md,
     marginBottom: SPACING.sm,
   },
   inlineErrorText: {
     ...TYPOGRAPHY.caption,
     fontSize: 12,
-    color: COLORS.errorRed,
+    color: colors.errorRed,
     marginTop: 6,
     marginLeft: 6,
   },

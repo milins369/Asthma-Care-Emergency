@@ -12,15 +12,19 @@ import Svg, {
 export interface AerionAnimatedLogoMarkProps {
   /** Overall square size in px (default 196 for bold center presentation). */
   size?: number;
-  /** Animated progress `0..1` for the tilted sky-blue "A" right leg sweep (Step 1). */
+  /** Animated progress `0..1` for the tilted sky-blue "A" right leg growing up (Step 1). */
   legProgress?: Animated.Value;
-  /** Animated progress `0..1` for the inhaler body, blue cap, and "A" bridge (Step 2). */
+  /** Animated progress `0..1` for the blue "A" crossbar sliding left out of the leg (Step 2). */
+  crossbarProgress?: Animated.Value;
+  /** Animated progress `0..1` for the grey L-inhaler + blue cap sliding in upright (Step 3). */
   inhalerProgress?: Animated.Value;
-  /** Animated progress `0..1` for the inhaler canister pump depression & rebound (Step 3a). */
+  /** Animated progress `0..1` for the inhaler tilting clockwise to dock onto the "A" apex (Step 4). */
+  dockProgress?: Animated.Value;
+  /** Animated progress `0..1` for the inhaler canister pump depression & rebound (Step 5a). */
   pumpProgress?: Animated.Value;
-  /** Animated progress `0..1` for the leftward aerosol mist puff from mouthpiece (Step 3b). */
+  /** Animated progress `0..1` for the leftward aerosol mist puff from mouthpiece (Step 5b). */
   puffProgress?: Animated.Value;
-  /** Animated progress `0..1` for the white 4-lobe cloud blooming behind (Step 4). */
+  /** Animated progress `0..1` for the white 4-lobe cloud blooming behind (Step 6). */
   cloudProgress?: Animated.Value;
   /** Render completely assembled at rest (no animation values needed). */
   staticComplete?: boolean;
@@ -34,16 +38,20 @@ const INK = '#000000';
 const WHITE = '#FFFFFF';
 
 /**
- * Animated vector reproduction of `assets/logo.png` with clear sequential steps:
- * 1. Tilted sky-blue "A" right leg draws down
- * 2. Grey L-inhaler + blue canister cap + "A" bridge assemble
- * 3. Canister cap pumps down & back while soft white mist puffs out left of mouthpiece
- * 4. White 4-lobe cloud blooms behind the inhaler & "A"
+ * Exact animated vector choreography matching `WhatsApp_Video_2026-12-20_at_01.11.14.mp4`:
+ * 1. Sky-blue "A" right leg grows upward from its bottom-right foot on pure black.
+ * 2. Sky-blue crossbar slides leftward out of the diagonal leg.
+ * 3. Grey L-inhaler + blue cap enter vertically upright beside the "A" with clear spacing.
+ * 4. Inhaler tilts clockwise smoothly so its blue cap docks tightly onto the "A" apex.
+ * 5. Subtle canister press + soft radial white puff glow radiates from the mouthpiece left edge.
+ * 6. White 4-lobe cloud blooms smoothly behind the inhaler and "A".
  */
 export function AerionAnimatedLogoMark({
   size = 196,
   legProgress,
+  crossbarProgress,
   inhalerProgress,
+  dockProgress,
   pumpProgress,
   puffProgress,
   cloudProgress,
@@ -70,130 +78,163 @@ export function AerionAnimatedLogoMark({
     );
   }
 
-  // Visible from frame 0 with gentle sweep and zero snap
+  // Step 1: Blue "A" right leg rises upward from bottom-right foot
   const legOpacity = legProgress
     ? legProgress.interpolate({
-        inputRange: [0, 0.14, 1],
-        outputRange: [0.18, 0.96, 1],
+        inputRange: [0, 0.08, 1],
+        outputRange: [0, 1, 1],
+        extrapolate: 'clamp',
+      })
+    : 1;
+  const legScaleY = legProgress
+    ? legProgress.interpolate({
+        inputRange: [0, 1],
+        outputRange: [0.06, 1],
         extrapolate: 'clamp',
       })
     : 1;
   const legTranslateY = legProgress
     ? legProgress.interpolate({
         inputRange: [0, 1],
-        outputRange: [-Math.round(size * 0.14), 0],
+        outputRange: [size * 0.21, 0],
         extrapolate: 'clamp',
       })
     : 0;
-  const legScaleY = legProgress
+  const legTranslateX = legProgress
     ? legProgress.interpolate({
         inputRange: [0, 1],
-        outputRange: [0.36, 1],
+        outputRange: [size * 0.085, 0],
+        extrapolate: 'clamp',
+      })
+    : 0;
+
+  // Step 2: Crossbar extends leftward out of the blue diagonal leg
+  const barOpacity = crossbarProgress
+    ? crossbarProgress.interpolate({
+        inputRange: [0, 0.15, 1],
+        outputRange: [0, 1, 1],
         extrapolate: 'clamp',
       })
     : 1;
+  const barScaleX = crossbarProgress
+    ? crossbarProgress.interpolate({
+        inputRange: [0, 1],
+        outputRange: [0.05, 1],
+        extrapolate: 'clamp',
+      })
+    : 1;
+  const barTranslateX = crossbarProgress
+    ? crossbarProgress.interpolate({
+        inputRange: [0, 1],
+        outputRange: [size * 0.095, 0],
+        extrapolate: 'clamp',
+      })
+    : 0;
 
+  // Step 3: Grey L-inhaler + blue cap appear vertically upright to the left of the "A"
   const inhalerOpacity = inhalerProgress
     ? inhalerProgress.interpolate({
-        inputRange: [0, 0.3, 1],
-        outputRange: [0, 0.92, 1],
+        inputRange: [0, 0.25, 1],
+        outputRange: [0, 1, 1],
         extrapolate: 'clamp',
       })
     : 1;
+  const inhalerEnterX = inhalerProgress
+    ? inhalerProgress.interpolate({
+        inputRange: [0, 1],
+        outputRange: [-size * 0.06, 0],
+        extrapolate: 'clamp',
+      })
+    : 0;
   const inhalerScale = inhalerProgress
     ? inhalerProgress.interpolate({
         inputRange: [0, 1],
-        outputRange: [0.92, 1],
+        outputRange: [0.9, 1],
         extrapolate: 'clamp',
       })
     : 1;
-  const inhalerTranslateX = inhalerProgress
-    ? inhalerProgress.interpolate({
+
+  // Step 4: Upright inhaler tilts clockwise (-13deg -> 0deg) & glides right to dock with "A" apex
+  const dockRotate = dockProgress
+    ? dockProgress.interpolate({
         inputRange: [0, 1],
-        outputRange: [-Math.round(size * 0.04), 0],
+        outputRange: ['-13deg', '0deg'],
+        extrapolate: 'clamp',
+      })
+    : '0deg';
+  const dockTranslateX = dockProgress
+    ? dockProgress.interpolate({
+        inputRange: [0, 1],
+        outputRange: [-size * 0.085, 0],
         extrapolate: 'clamp',
       })
     : 0;
-  const inhalerTranslateY = inhalerProgress
-    ? inhalerProgress.interpolate({
+  const dockTranslateY = dockProgress
+    ? dockProgress.interpolate({
         inputRange: [0, 1],
-        outputRange: [Math.round(size * 0.022), 0],
+        outputRange: [-size * 0.012, 0],
         extrapolate: 'clamp',
       })
     : 0;
 
-  // Pump motion: canister cap presses smoothly 0 -> 1 (down), then rebounds 1 -> 0
+  // Step 5a: Canister cap pumps down cleanly, then rebounds
   const capPressY = pumpProgress
     ? pumpProgress.interpolate({
         inputRange: [0, 1],
-        outputRange: [0, Math.round(size * 0.068)],
+        outputRange: [0, size * 0.045],
         extrapolate: 'clamp',
       })
     : 0;
   const capPressX = pumpProgress
     ? pumpProgress.interpolate({
         inputRange: [0, 1],
-        outputRange: [0, -Math.round(size * 0.016)],
+        outputRange: [0, -size * 0.01],
         extrapolate: 'clamp',
       })
     : 0;
-  const bodyPumpRecoil = pumpProgress
-    ? pumpProgress.interpolate({
-        inputRange: [0, 1],
-        outputRange: [1, 0.972],
-        extrapolate: 'clamp',
-      })
-    : 1;
 
-  // Soft white aerosol puff sprays cleanly left AFTER trigger finishes pressing down
+  // Step 5b: Soft white glow puff blooms at bottom-left mouthpiece corner
   const puffOpacity = puffProgress
     ? puffProgress.interpolate({
-        inputRange: [0, 0.16, 0.56, 1],
-        outputRange: [0, 0.96, 0.74, 0],
+        inputRange: [0, 0.25, 0.65, 1],
+        outputRange: [0, 0.95, 0.72, 0],
         extrapolate: 'clamp',
       })
     : 0;
   const puffScale = puffProgress
     ? puffProgress.interpolate({
         inputRange: [0, 1],
-        outputRange: [0.38, 1.45],
+        outputRange: [0.35, 1.48],
         extrapolate: 'clamp',
       })
-    : 0.38;
+    : 0.35;
   const puffTranslateX = puffProgress
     ? puffProgress.interpolate({
         inputRange: [0, 1],
-        outputRange: [0, -Math.round(size * 0.15)],
-        extrapolate: 'clamp',
-      })
-    : 0;
-  const puffTranslateY = puffProgress
-    ? puffProgress.interpolate({
-        inputRange: [0, 1],
-        outputRange: [0, -Math.round(size * 0.014)],
+        outputRange: [0, -size * 0.08],
         extrapolate: 'clamp',
       })
     : 0;
 
-  // Puffy white cloud blooms smoothly behind AFTER spray puff completes
+  // Step 6: White cloud blooms smoothly behind inhaler and "A"
   const cloudOpacity = cloudProgress
     ? cloudProgress.interpolate({
-        inputRange: [0, 0.28, 1],
-        outputRange: [0, 0.92, 1],
+        inputRange: [0, 0.22, 1],
+        outputRange: [0, 0.94, 1],
         extrapolate: 'clamp',
       })
     : 1;
   const cloudScale = cloudProgress
     ? cloudProgress.interpolate({
-        inputRange: [0, 0.82, 1],
-        outputRange: [0.58, 1.015, 1],
+        inputRange: [0, 0.78, 1],
+        outputRange: [0.46, 1.02, 1],
         extrapolate: 'clamp',
       })
     : 1;
   const cloudTranslateY = cloudProgress
     ? cloudProgress.interpolate({
         inputRange: [0, 1],
-        outputRange: [Math.round(size * 0.025), 0],
+        outputRange: [size * 0.02, 0],
         extrapolate: 'clamp',
       })
     : 0;
@@ -202,7 +243,7 @@ export function AerionAnimatedLogoMark({
     <View
       style={[styles.container, {width: size, height: size}, style]}
       testID={testID}>
-      {/* Step 4 (behind): White 4-lobe cloud */}
+      {/* Step 6 (behind): White 4-lobe cloud */}
       <Animated.View
         pointerEvents="none"
         style={[
@@ -217,18 +258,14 @@ export function AerionAnimatedLogoMark({
         </Svg>
       </Animated.View>
 
-      {/* Step 3b: Soft aerosol mist puff drifting left from mouthpiece */}
+      {/* Step 5b: Soft white glow puff at bottom-left mouthpiece */}
       <Animated.View
         pointerEvents="none"
         style={[
           styles.layer,
           {
             opacity: puffOpacity,
-            transform: [
-              {translateX: puffTranslateX},
-              {translateY: puffTranslateY},
-              {scale: puffScale},
-            ],
+            transform: [{translateX: puffTranslateX}, {scale: puffScale}],
           },
         ]}>
         <Svg width={size} height={size} viewBox="0 0 200 200">
@@ -239,20 +276,24 @@ export function AerionAnimatedLogoMark({
               <Stop offset="100%" stopColor={WHITE} stopOpacity="0" />
             </RadialGradient>
           </Defs>
-          <Circle cx="41" cy="117" r="24" fill={`url(#${puffGradId})`} />
-          <Circle cx="30" cy="112" r="18" fill={`url(#${puffGradId})`} />
-          <Circle cx="33" cy="122" r="17" fill={`url(#${puffGradId})`} />
+          <Circle cx="44" cy="119" r="24" fill={`url(#${puffGradId})`} />
+          <Circle cx="33" cy="114" r="18" fill={`url(#${puffGradId})`} />
+          <Circle cx="36" cy="125" r="17" fill={`url(#${puffGradId})`} />
         </Svg>
       </Animated.View>
 
-      {/* Step 1: Sky-blue tilted "A" right leg */}
+      {/* Step 1: Sky-blue tilted "A" right leg growing upward */}
       <Animated.View
         pointerEvents="none"
         style={[
           styles.layer,
           {
             opacity: legOpacity,
-            transform: [{translateY: legTranslateY}, {scaleY: legScaleY}],
+            transform: [
+              {translateX: legTranslateX},
+              {translateY: legTranslateY},
+              {scaleY: legScaleY},
+            ],
           },
         ]}>
         <Svg width={size} height={size} viewBox="0 0 200 200">
@@ -260,7 +301,22 @@ export function AerionAnimatedLogoMark({
         </Svg>
       </Animated.View>
 
-      {/* Step 2 & 3a: "A" bridge + sliding canister cap (sits behind grey actuator barrel) */}
+      {/* Step 2: Blue "A" crossbar sliding left out of the leg */}
+      <Animated.View
+        pointerEvents="none"
+        style={[
+          styles.layer,
+          {
+            opacity: barOpacity,
+            transform: [{translateX: barTranslateX}, {scaleX: barScaleX}],
+          },
+        ]}>
+        <Svg width={size} height={size} viewBox="0 0 200 200">
+          <BlueACrossbarShape />
+        </Svg>
+      </Animated.View>
+
+      {/* Steps 3, 4 & 5a: Grey L-inhaler + blue canister cap enter upright then tilt & dock onto "A" */}
       <Animated.View
         pointerEvents="none"
         style={[
@@ -268,8 +324,10 @@ export function AerionAnimatedLogoMark({
           {
             opacity: inhalerOpacity,
             transform: [
-              {translateX: inhalerTranslateX},
-              {translateY: inhalerTranslateY},
+              {translateX: inhalerEnterX},
+              {translateX: dockTranslateX},
+              {translateY: dockTranslateY},
+              {rotate: dockRotate},
               {scale: inhalerScale},
             ],
           },
@@ -288,22 +346,8 @@ export function AerionAnimatedLogoMark({
         </Animated.View>
 
         <Svg width={size} height={size} viewBox="0 0 200 200">
-          <BlueACrossbarShape />
+          <InhalerBodyShape />
         </Svg>
-
-        {/* Grey L-shaped inhaler actuator body in front of cap rim */}
-        <Animated.View
-          pointerEvents="none"
-          style={[
-            styles.layer,
-            {
-              transform: [{scaleY: bodyPumpRecoil}],
-            },
-          ]}>
-          <Svg width={size} height={size} viewBox="0 0 200 200">
-            <InhalerBodyShape />
-          </Svg>
-        </Animated.View>
       </Animated.View>
     </View>
   );

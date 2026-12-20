@@ -8,7 +8,8 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import Svg, {Defs, RadialGradient, Rect, Stop} from 'react-native-svg';
-import {COLORS, smoothFadeIn, useReducedMotion} from '../theme/theme';
+import {useTheme} from '../theme/ThemeContext';
+import {smoothFadeIn, useReducedMotion} from '../theme/theme';
 
 // 48 seconds per slow clockwise 360-deg orbit on opposite corners
 const ORBIT_DURATION_MS = 48000;
@@ -21,6 +22,7 @@ const ORBIT_DURATION_MS = 48000;
  * - Transform-only 60fps UI-thread animation, honoring Reduced Motion settings
  */
 export function AmbientCanvasBackground() {
+  const {colors, isDark} = useTheme();
   const {width, height} = useWindowDimensions();
   const reduceMotion = useReducedMotion();
   const rawId = useId();
@@ -92,22 +94,22 @@ export function AmbientCanvasBackground() {
               <RadialGradient id={warmGradientId} cx="50%" cy="50%" r="50%">
                 <Stop
                   offset="0%"
-                  stopColor={COLORS.warmAlert}
-                  stopOpacity="0.28"
+                  stopColor={colors.warmAlert}
+                  stopOpacity={isDark ? '0.10' : '0.28'}
                 />
                 <Stop
                   offset="45%"
-                  stopColor={COLORS.warmAlert}
-                  stopOpacity="0.11"
+                  stopColor={colors.warmAlert}
+                  stopOpacity={isDark ? '0.04' : '0.11'}
                 />
                 <Stop
                   offset="78%"
-                  stopColor={COLORS.warmAlert}
-                  stopOpacity="0.02"
+                  stopColor={colors.warmAlert}
+                  stopOpacity={isDark ? '0.01' : '0.02'}
                 />
                 <Stop
                   offset="100%"
-                  stopColor={COLORS.warmAlert}
+                  stopColor={colors.warmAlert}
                   stopOpacity="0"
                 />
               </RadialGradient>
@@ -127,22 +129,22 @@ export function AmbientCanvasBackground() {
               <RadialGradient id={blueGradientId} cx="50%" cy="50%" r="50%">
                 <Stop
                   offset="0%"
-                  stopColor={COLORS.primaryAccent}
-                  stopOpacity="0.22"
+                  stopColor={colors.primaryAccent}
+                  stopOpacity={isDark ? '0.12' : '0.22'}
                 />
                 <Stop
                   offset="45%"
-                  stopColor={COLORS.primaryAccent}
-                  stopOpacity="0.08"
+                  stopColor={colors.primaryAccent}
+                  stopOpacity={isDark ? '0.04' : '0.08'}
                 />
                 <Stop
                   offset="78%"
-                  stopColor={COLORS.primaryAccent}
-                  stopOpacity="0.02"
+                  stopColor={colors.primaryAccent}
+                  stopOpacity={isDark ? '0.01' : '0.02'}
                 />
                 <Stop
                   offset="100%"
-                  stopColor={COLORS.primaryAccent}
+                  stopColor={colors.primaryAccent}
                   stopOpacity="0"
                 />
               </RadialGradient>

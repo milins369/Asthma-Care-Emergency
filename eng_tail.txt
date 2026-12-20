@@ -1,0 +1,5 @@
+﻿2.75it/s]INFO:chatterbox.models.t3.t3:Γ£à EOS token detected! Stopping 
+generation at step 51
+
+Sampling:   5%|Γûî         | 50/1000 [00:18<05:52,  2.69it/s]
+SUCCESS! Clean English audio written (7.2s, sr=24000).

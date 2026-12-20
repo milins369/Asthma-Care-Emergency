@@ -2,13 +2,14 @@ import {X} from 'lucide-react-native';
 import React, {useCallback, useEffect, useState} from 'react';
 import {StyleSheet, Text, View} from 'react-native';
 import {
-  COLORS,
   FONT_FAMILIES,
   RADII,
   SHADOWS,
   SPACING,
   TYPOGRAPHY,
 } from '../theme/theme';
+import {useTheme} from '../theme/ThemeContext';
+import type {ThemeColors} from '../theme/colors';
 import {AnimatedPressable} from './AnimatedPressable';
 import {PrimaryButton} from './PrimaryButton';
 import {AnimatedPopupModal} from './TransitionModal';
@@ -37,6 +38,8 @@ export function AerionTimePickerModal({
   onConfirm,
   onClose,
 }: AerionTimePickerModalProps) {
+  const {colors, isDark} = useTheme();
+  const styles = React.useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const [wheelTime, setWheelTime] = useState<WheelTimeValue>(() =>
     dateToWheelTime(value),
   );
@@ -69,7 +72,7 @@ export function AerionTimePickerModal({
             hitSlop={{top: 8, bottom: 8, left: 8, right: 8}}
             accessibilityRole="button"
             accessibilityLabel="Close time picker">
-            <X size={18} color={COLORS.black} />
+            <X size={18} color={colors.black} />
           </AnimatedPressable>
         </View>
 
@@ -100,14 +103,14 @@ export function AerionTimePickerModal({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors, isDark: boolean) => StyleSheet.create({
   sheetCard: {
-    backgroundColor: 'rgba(255, 255, 255, 0.94)',
+    backgroundColor: isDark ? colors.surface3 : 'rgba(255, 255, 255, 0.94)',
     borderWidth: 1,
     borderColor: 'rgba(168, 207, 240, 0.45)',
     borderRadius: RADII.xl,
     padding: SPACING.xl,
-    ...SHADOWS.elevated,
+    ...(isDark ? {} : SHADOWS.elevated),
   },
   headerRow: {
     flexDirection: 'row',
@@ -118,13 +121,13 @@ const styles = StyleSheet.create({
   title: {
     ...TYPOGRAPHY.sectionTitle,
     fontFamily: FONT_FAMILIES.title,
-    color: COLORS.black,
+    color: colors.black,
   },
   closeBtn: {
     width: 34,
     height: 34,
     borderRadius: RADII.full,
-    backgroundColor: COLORS.tonalNeutral,
+    backgroundColor: colors.tonalNeutral,
     alignItems: 'center',
     justifyContent: 'center',
   },

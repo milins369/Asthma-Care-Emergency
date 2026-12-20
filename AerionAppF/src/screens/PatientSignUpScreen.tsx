@@ -35,7 +35,6 @@ import {
 } from '../services/firebase';
 import {ValidationShakeView} from '../components/MotionPrimitives';
 import {
-  COLORS,
   RADII,
   SPACING,
   TYPOGRAPHY,
@@ -44,6 +43,8 @@ import {
   smoothFadeOut,
   staggeredEntry,
 } from '../theme/theme';
+import {useTheme} from '../theme/ThemeContext';
+import type {ThemeColors} from '../theme/colors';
 import type {Caretaker} from '../types/models';
 import {
   buildFullName,
@@ -92,6 +93,8 @@ interface SignUpErrors extends NameFieldsErrorMap {
 }
 
 export function PatientSignUpScreen({navigation, route}: Props) {
+  const {colors, isDark} = useTheme();
+  const styles = React.useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const {setSessionAndPatient, isFirebaseLive, verifyLocationBeforeAuth} =
     useApp();
   const {contentTopPadding} = useHeaderMetrics();
@@ -355,7 +358,7 @@ export function PatientSignUpScreen({navigation, route}: Props) {
       <StatusBar
         translucent
         backgroundColor="transparent"
-        barStyle="dark-content"
+        barStyle={isDark ? 'light-content' : 'dark-content'}
       />
       <AmbientCanvasBackground />
 
@@ -469,7 +472,7 @@ export function PatientSignUpScreen({navigation, route}: Props) {
                   ]}>
                   {dobIso ? formatDisplayDate(dobIso) : 'YYYY-MM-DD'}
                 </Text>
-                <Calendar size={18} color={COLORS.textSecondary} />
+                <Calendar size={18} color={colors.textSecondary} />
               </AnimatedPressable>
               {errors.dob ? (
                 <Animated.Text
@@ -546,7 +549,7 @@ export function PatientSignUpScreen({navigation, route}: Props) {
                       testID={`remove-caretaker-${index + 1}`}
                       accessibilityRole="button"
                       accessibilityLabel={`Remove Caregiver ${index + 1}`}>
-                      <Trash2 size={14} color={COLORS.black} />
+                      <Trash2 size={14} color={isDark ? '#1A1D21' : colors.black} />
                       <Text style={styles.removeText}>Remove</Text>
                     </AnimatedPressable>
                   </View>
@@ -605,7 +608,7 @@ export function PatientSignUpScreen({navigation, route}: Props) {
               onPress={handleAddCaretaker}
               style={styles.addAnotherPill}
               testID="add-another-caretaker-btn">
-              <Plus size={18} color={COLORS.black} />
+              <Plus size={18} color={colors.black} />
               <Text style={styles.addAnotherText}>
                 {caretakers.length === 0
                   ? 'Add Caregiver (Optional)'
@@ -653,10 +656,10 @@ export function PatientSignUpScreen({navigation, route}: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors, isDark: boolean) => StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.white,
   },
   flex: {
     flex: 1,
@@ -676,17 +679,19 @@ const styles = StyleSheet.create({
   },
   heroTitle: {
     ...TYPOGRAPHY.heroTitle,
+    color: colors.textPrimary,
     fontSize: 27,
     lineHeight: 33,
   },
   heroSubtitle: {
     ...TYPOGRAPHY.body,
-    color: COLORS.textSecondary,
+    color: colors.textSecondary,
     marginTop: SPACING.xs,
     marginBottom: SPACING.xxl,
   },
   sectionTitle: {
     ...TYPOGRAPHY.sectionTitle,
+    color: colors.textPrimary,
     marginBottom: SPACING.md,
   },
   dobWrapper: {
@@ -694,7 +699,7 @@ const styles = StyleSheet.create({
   },
   dobLabel: {
     ...TYPOGRAPHY.label,
-    color: COLORS.textSecondary,
+    color: colors.textSecondary,
     marginBottom: 6,
     marginLeft: 4,
   },
@@ -705,29 +710,29 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: COLORS.tonalNeutral,
+    backgroundColor: colors.tonalNeutral,
   },
   dobPillError: {
-    backgroundColor: COLORS.errorSurface,
+    backgroundColor: colors.errorSurface,
   },
   dobValue: {
     ...TYPOGRAPHY.body,
-    color: COLORS.black,
+    color: colors.black,
   },
   dobPlaceholder: {
-    color: COLORS.textMuted,
+    color: colors.textMuted,
   },
   inlineErrorText: {
     ...TYPOGRAPHY.caption,
     fontSize: 12,
-    color: COLORS.errorRed,
+    color: colors.errorRed,
     marginTop: 5,
     marginLeft: 6,
     marginBottom: 4,
   },
   hairline: {
     height: 1,
-    backgroundColor: COLORS.hairline,
+    backgroundColor: colors.hairline,
     marginVertical: SPACING.xl,
   },
   caretakerHeaderBlock: {
@@ -735,7 +740,7 @@ const styles = StyleSheet.create({
   },
   helperSubtitle: {
     ...TYPOGRAPHY.caption,
-    color: COLORS.textSecondary,
+    color: colors.textSecondary,
     marginTop: -SPACING.sm,
   },
   caretakerBlockWrap: {
@@ -754,20 +759,21 @@ const styles = StyleSheet.create({
   },
   caretakerSubheader: {
     ...TYPOGRAPHY.cardTitle,
+    color: colors.textPrimary,
     fontSize: 17,
   },
   removePill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: COLORS.warmAlert,
+    backgroundColor: colors.warmAlert,
     paddingHorizontal: SPACING.md,
     paddingVertical: 6,
     borderRadius: RADII.full,
   },
   removeText: {
     ...TYPOGRAPHY.caption,
-    color: COLORS.black,
+    color: colors.black,
   },
   addAnotherPill: {
     flexDirection: 'row',
@@ -777,11 +783,11 @@ const styles = StyleSheet.create({
     borderRadius: RADII.full,
     paddingVertical: SPACING.md,
     marginBottom: SPACING.xl,
-    backgroundColor: COLORS.tonalBlue,
+    backgroundColor: colors.tonalBlue,
   },
   addAnotherText: {
     ...TYPOGRAPHY.body,
-    color: COLORS.black,
+    color: colors.black,
   },
   submitButton: {
     marginTop: SPACING.xs,

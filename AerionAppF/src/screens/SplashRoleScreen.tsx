@@ -29,12 +29,13 @@ import {
 } from '../navigation/AppNavigator';
 import type {RootStackParamList} from '../navigation/types';
 import {
-  COLORS,
   RADII,
   SPLASH_MOTION,
   SPACING,
   staggeredEntry,
 } from '../theme/theme';
+import {useTheme} from '../theme/ThemeContext';
+import type {ThemeColors} from '../theme/colors';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'SplashRole'>;
 
@@ -54,6 +55,8 @@ const DASHBOARD_MORPH_ROUTES = new Set<string>([
 ]);
 
 export function SplashRoleScreen({navigation, route}: Props) {
+  const {colors, isDark} = useTheme();
+  const styles = React.useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const skipAnimation =
     (route.params?.skipAnimation ?? false) || hasCompletedIntroInProcess;
   const {isReady, session, patient, locationPermission} = useApp();
@@ -121,17 +124,15 @@ export function SplashRoleScreen({navigation, route}: Props) {
     }
     morphTriggeredRef.current = true;
 
-    const canEnterSignedIn =
-      Boolean(session && patient) &&
-      locationPermission !== 'services-disabled';
-
-    if (canEnterSignedIn && session && patient) {
+    // Always honor persisted login session (Patient or Caregiver) regardless of OS location state.
+    if (session) {
       const validRestoreRoutes = new Set([
         'Home',
         'Medications',
         'Wearable',
         'Breathwork',
         'FaqChat',
+        'Report',
         'Profile',
         'Caretakers',
         'CheckInhaler',
@@ -140,16 +141,18 @@ export function SplashRoleScreen({navigation, route}: Props) {
         'CaretakerProfile',
         'PatientDetail',
       ]);
+      const onboardingIncomplete =
+        session.role === 'patient' && patient?.onboardingCompleted === false;
       const fallback =
         session.role === 'caretaker'
           ? 'CaretakerHome'
-          : patient.onboardingCompleted === false
+          : onboardingIncomplete
             ? 'CompleteProfile'
             : 'Home';
       const target =
         cachedRoute &&
         validRestoreRoutes.has(cachedRoute) &&
-        patient.onboardingCompleted !== false
+        !onboardingIncomplete
           ? (cachedRoute as keyof RootStackParamList)
           : fallback;
 
@@ -204,16 +207,17 @@ export function SplashRoleScreen({navigation, route}: Props) {
       !splashDone ||
       !isReady ||
       !resumeChecked ||
-      (route.params?.skipAnimation ?? false) ||
-      locationPermission === 'services-disabled'
+      (route.params?.skipAnimation ?? false)
     ) {
       return;
     }
-    if (session && patient) {
+    if (session) {
+      const onboardingIncomplete =
+        session.role === 'patient' && patient?.onboardingCompleted === false;
       const target =
         session.role === 'caretaker'
           ? 'CaretakerHome'
-          : patient.onboardingCompleted === false
+          : onboardingIncomplete
             ? 'CompleteProfile'
             : 'Home';
       navigation.reset({
@@ -228,7 +232,6 @@ export function SplashRoleScreen({navigation, route}: Props) {
     resumeChecked,
     session,
     patient,
-    locationPermission,
     route.params?.skipAnimation,
     navigation,
   ]);
@@ -259,7 +262,7 @@ export function SplashRoleScreen({navigation, route}: Props) {
           logoRounded={false}
           exitOpacityTo={0}
           exitTranslateYTo={0}
-          holdDuration={openingTransition.hasProvider ? 1400 : 1650}
+          holdDuration={2300}
           skipExitFade={openingTransition.hasProvider}
           onFinish={() => {
             setPhase1Finished(true);
@@ -271,13 +274,7 @@ export function SplashRoleScreen({navigation, route}: Props) {
   }
 
   // Prevent flashing login buttons while a signed-in user auto-transitions behind overlay
-  if (
-    !skipAnimation &&
-    isReady &&
-    locationPermission !== 'services-disabled' &&
-    session &&
-    patient
-  ) {
+  if (isReady && session && !(route.params?.skipAnimation ?? false)) {
     return <View style={styles.blackIntroRoot} />;
   }
 
@@ -296,7 +293,7 @@ export function SplashRoleScreen({navigation, route}: Props) {
       <StatusBar
         translucent
         backgroundColor="transparent"
-        barStyle="dark-content"
+        barStyle={isDark ? 'light-content' : 'dark-content'}
       />
       <AmbientCanvasBackground />
 
@@ -320,8 +317,8 @@ export function SplashRoleScreen({navigation, route}: Props) {
                   <AppLogo
                     size={108}
                     borderWidth={2}
-                    borderColor={COLORS.primaryAccent}
-                    backgroundColor={COLORS.black}
+                    borderColor={colors.primaryAccent}
+                    backgroundColor={colors.black}
                   />
                 </HeroFloatDepth>
               </View>
@@ -387,10 +384,10 @@ export function SplashRoleScreen({navigation, route}: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors, isDark: boolean) => StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.white,
   },
   blackIntroRoot: {
     flex: 1,
@@ -422,7 +419,7 @@ const styles = StyleSheet.create({
     width: 40,
     height: 3.5,
     borderRadius: RADII.full,
-    backgroundColor: COLORS.primaryAccent,
+    backgroundColor: colors.primaryAccent,
     marginTop: 12,
   },
   actionsContainer: {

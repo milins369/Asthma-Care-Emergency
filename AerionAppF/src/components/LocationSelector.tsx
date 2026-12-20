@@ -19,7 +19,10 @@ import {
   fetchStationsForState,
   type AqiStationOption,
 } from '../services/aqiService';
-import {COLORS, FONTS, RADII, SHADOWS, TYPOGRAPHY} from '../theme/theme';
+import {FONTS, RADII, SHADOWS, TYPOGRAPHY} from '../theme/theme';
+import {useTheme} from '../theme/ThemeContext';
+import type {ThemeColors} from '../theme/colors';
+import {DARK_AQI_COLORS} from '../theme/colors';
 import type {LocationData} from '../types/models';
 import {AnimatedPressable} from './AnimatedPressable';
 import {AnimatedPopupModal} from './TransitionModal';
@@ -41,7 +44,31 @@ export interface LocationSelectorProps {
   includeAqiStations?: boolean;
 }
 
-function getAqiPillPalette(aqi: number): {bg: string; text: string} {
+function getAqiPillPalette(
+  aqi: number,
+  isDark: boolean,
+): {bg: string; text: string} {
+  if (isDark) {
+    if (aqi <= 50) {
+      return {bg: DARK_AQI_COLORS.goodSurface, text: DARK_AQI_COLORS.goodText};
+    }
+    if (aqi <= 100) {
+      return {
+        bg: DARK_AQI_COLORS.sensitiveSurface,
+        text: DARK_AQI_COLORS.sensitiveText,
+      };
+    }
+    if (aqi <= 150) {
+      return {
+        bg: DARK_AQI_COLORS.sensitiveSurface,
+        text: DARK_AQI_COLORS.sensitiveScore,
+      };
+    }
+    return {
+      bg: DARK_AQI_COLORS.unhealthySurface,
+      text: DARK_AQI_COLORS.unhealthyText,
+    };
+  }
   if (aqi <= 50) {
     return {bg: '#E8F5E9', text: '#1B5E20'};
   }
@@ -60,6 +87,8 @@ export function LocationSelector({
   compact = false,
   includeAqiStations = true,
 }: LocationSelectorProps) {
+  const {colors, isDark} = useTheme();
+  const styles = React.useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const [activeField, setActiveField] = useState<PickerField | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
 
@@ -350,9 +379,9 @@ export function LocationSelector({
               (showLoadingInline ? 'Loading AQI areas...' : `Select ${label}`)}
           </Text>
           {showLoadingInline ? (
-            <ActivityIndicator size="small" color={COLORS.textSecondary} />
+            <ActivityIndicator size="small" color={colors.textSecondary} />
           ) : (
-            <ChevronDown size={18} color={COLORS.textSecondary} />
+            <ChevronDown size={18} color={colors.textSecondary} />
           )}
         </AnimatedPressable>
       </View>
@@ -397,18 +426,18 @@ export function LocationSelector({
               style={styles.closeBtn}
               hitSlop={{top: 8, bottom: 8, left: 8, right: 8}}
               testID="location-modal-close">
-              <X size={20} color={COLORS.black} />
+              <X size={20} color={colors.black} />
             </AnimatedPressable>
           </View>
 
           <View style={styles.searchRow}>
             <View style={styles.searchInputWrap}>
-              <Search size={16} color={COLORS.textMuted} />
+              <Search size={16} color={colors.textMuted} />
               <TextInput
                 value={searchQuery}
                 onChangeText={setSearchQuery}
                 placeholder={searchPlaceholder}
-                placeholderTextColor={COLORS.textMuted}
+                placeholderTextColor={colors.textMuted}
                 style={styles.searchInput}
                 autoCorrect={false}
                 returnKeyType="done"
@@ -419,7 +448,7 @@ export function LocationSelector({
                 <AnimatedPressable
                   onPress={() => setSearchQuery('')}
                   hitSlop={{top: 6, bottom: 6, left: 6, right: 6}}>
-                  <X size={15} color={COLORS.textMuted} />
+                  <X size={15} color={colors.textMuted} />
                 </AnimatedPressable>
               ) : null}
             </View>
@@ -435,7 +464,7 @@ export function LocationSelector({
 
           {includeAqiStations && activeField === 'city' && loadingStations ? (
             <View style={styles.infoBanner}>
-              <ActivityIndicator size="small" color={COLORS.black} />
+              <ActivityIndicator size="small" color={colors.black} />
               <Text style={styles.infoBannerText}>
                 Loading live AQI areas for {value.state}...
               </Text>
@@ -447,7 +476,7 @@ export function LocationSelector({
           !loadingStations &&
           (stationsNearbyFallback || stateStations.length > 0) ? (
             <View style={styles.infoBanner}>
-              <MapPin size={14} color={COLORS.black} />
+              <MapPin size={14} color={colors.black} />
               <Text style={styles.infoBannerText}>
                 {stationsNearbyFallback
                   ? `Showing all cities in ${value.state} + nearest live AQI areas`
@@ -483,7 +512,7 @@ export function LocationSelector({
                   item.stationId === value.stationId);
               const pillPalette =
                 typeof item.aqi === 'number'
-                  ? getAqiPillPalette(item.aqi)
+                  ? getAqiPillPalette(item.aqi, isDark)
                   : null;
 
               return (
@@ -522,7 +551,7 @@ export function LocationSelector({
                       </View>
                     ) : null}
                     {isSelected ? (
-                      <Check size={18} color={COLORS.black} />
+                      <Check size={18} color={colors.black} />
                     ) : null}
                   </View>
                 </AnimatedPressable>
@@ -544,7 +573,7 @@ export function LocationSelector({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors, isDark: boolean) => StyleSheet.create({
   container: {
     width: '100%',
   },
@@ -557,15 +586,15 @@ const styles = StyleSheet.create({
   fieldLabel: {
     ...TYPOGRAPHY.caption,
     fontFamily: FONTS.body,
-    color: COLORS.textSecondary,
+    color: colors.textSecondary,
     marginBottom: 6,
   },
   selectorButton: {
     minHeight: 48,
     borderRadius: RADII.md,
-    backgroundColor: COLORS.tonalNeutral,
+    backgroundColor: colors.tonalNeutral,
     borderWidth: 1,
-    borderColor: COLORS.hairline,
+    borderColor: colors.hairline,
     paddingHorizontal: 14,
     flexDirection: 'row',
     alignItems: 'center',
@@ -578,11 +607,11 @@ const styles = StyleSheet.create({
   },
   selectorText: {
     ...TYPOGRAPHY.body,
-    color: COLORS.textPrimary,
+    color: colors.textPrimary,
     flex: 1,
   },
   selectorPlaceholder: {
-    color: COLORS.textMuted,
+    color: colors.textMuted,
   },
   modalCardWrap: {
     width: '100%',
@@ -590,12 +619,12 @@ const styles = StyleSheet.create({
     maxHeight: '80%',
   },
   modalCard: {
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.white,
     borderRadius: RADII.lg,
     padding: 18,
     borderWidth: 1,
-    borderColor: COLORS.hairline,
-    ...SHADOWS.elevated,
+    borderColor: colors.hairline,
+    ...(isDark ? {} : SHADOWS.elevated),
   },
   modalHeader: {
     flexDirection: 'row',
@@ -609,18 +638,18 @@ const styles = StyleSheet.create({
   },
   modalTitle: {
     ...TYPOGRAPHY.sectionTitle,
-    color: COLORS.textPrimary,
+    color: colors.textPrimary,
   },
   modalSubtitle: {
     ...TYPOGRAPHY.caption,
-    color: COLORS.textMuted,
+    color: colors.textMuted,
     marginTop: 2,
   },
   closeBtn: {
     width: 34,
     height: 34,
     borderRadius: RADII.full,
-    backgroundColor: COLORS.tonalNeutral,
+    backgroundColor: colors.tonalNeutral,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -634,10 +663,10 @@ const styles = StyleSheet.create({
     flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: COLORS.tonalNeutral,
+    backgroundColor: colors.tonalNeutral,
     borderRadius: RADII.md,
     borderWidth: 1,
-    borderColor: COLORS.hairline,
+    borderColor: colors.hairline,
     paddingHorizontal: 12,
     minHeight: 44,
     gap: 8,
@@ -645,26 +674,26 @@ const styles = StyleSheet.create({
   searchInput: {
     flex: 1,
     ...TYPOGRAPHY.body,
-    color: COLORS.textPrimary,
+    color: colors.textPrimary,
     paddingVertical: 8,
   },
   applyBtn: {
     paddingHorizontal: 16,
     minHeight: 44,
     borderRadius: RADII.md,
-    backgroundColor: COLORS.primaryAccent,
+    backgroundColor: colors.primaryAccent,
     alignItems: 'center',
     justifyContent: 'center',
   },
   applyBtnText: {
     ...TYPOGRAPHY.primaryButton,
-    color: COLORS.black,
+    color: isDark ? '#1A1D21' : colors.black,
   },
   infoBanner: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: COLORS.softBlueSurface,
+    backgroundColor: colors.softBlueSurface,
     borderRadius: RADII.sm,
     paddingHorizontal: 12,
     paddingVertical: 8,
@@ -672,12 +701,12 @@ const styles = StyleSheet.create({
   },
   infoBannerText: {
     ...TYPOGRAPHY.caption,
-    color: COLORS.textSecondary,
+    color: colors.textSecondary,
     flex: 1,
   },
   fallbackNotice: {
     ...TYPOGRAPHY.caption,
-    color: COLORS.textMuted,
+    color: colors.textMuted,
     marginBottom: 8,
     paddingHorizontal: 4,
   },
@@ -695,11 +724,11 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   optionRowSelected: {
-    backgroundColor: COLORS.softBlueSurface,
+    backgroundColor: colors.softBlueSurface,
   },
   optionText: {
     ...TYPOGRAPHY.body,
-    color: COLORS.textPrimary,
+    color: colors.textPrimary,
     flex: 1,
   },
   optionTextSelected: {
@@ -724,16 +753,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: RADII.full,
-    backgroundColor: COLORS.tonalNeutral,
+    backgroundColor: colors.tonalNeutral,
   },
   aqiOfflineText: {
     ...TYPOGRAPHY.caption,
-    color: COLORS.textMuted,
+    color: colors.textMuted,
     fontSize: 11,
   },
   emptyText: {
     ...TYPOGRAPHY.body,
-    color: COLORS.textMuted,
+    color: colors.textMuted,
     textAlign: 'center',
     paddingVertical: 24,
     paddingHorizontal: 12,

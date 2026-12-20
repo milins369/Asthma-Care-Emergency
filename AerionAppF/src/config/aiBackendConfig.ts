@@ -10,12 +10,14 @@ const STORAGE_AI_BACKEND_URL_KEY = '@aerion/ai_backend_url_v1';
  * or the Voice Call settings button.
  */
 export const DEFAULT_AI_BACKEND_URL =
-  'https://seller-aim-raises-relates.trycloudflare.com';
+  'https://cfr-city-las-acoustic.trycloudflare.com';
 
 const STALE_DEFAULT_URLS = new Set([
   'http://10.0.2.2:8020',
   'https://nuclear-jason-farming-norman.trycloudflare.com',
   'https://fool-evident-suppose-miniature.trycloudflare.com',
+  'https://seller-aim-raises-relates.trycloudflare.com',
+  'https://luther-flowers-natural-sake.trycloudflare.com',
 ]);
 
 function normalizeBaseUrl(raw: string): string {

@@ -8,6 +8,7 @@ import {
   type ViewStyle,
 } from 'react-native';
 import {COLORS} from '../theme/theme';
+import {useTheme} from '../theme/ThemeContext';
 
 const LOGO_ASSET = require('../../assets/logo.png');
 
@@ -26,13 +27,18 @@ export interface AppLogoProps {
  */
 export function AppLogo({
   size = 88,
-  borderColor = COLORS.neutral,
+  borderColor,
   borderWidth = 1.5,
-  backgroundColor = COLORS.black,
+  backgroundColor,
   style,
   imageStyle,
   testID = 'app-logo',
 }: AppLogoProps) {
+  const {isDark} = useTheme();
+  const resolvedBorderColor =
+    borderColor ?? (isDark ? 'rgba(155, 194, 229, 0.30)' : COLORS.neutral);
+  const resolvedBackgroundColor =
+    backgroundColor ?? (isDark ? '#1C1F24' : COLORS.black);
   return (
     <View
       testID={testID}
@@ -42,9 +48,9 @@ export function AppLogo({
           width: size,
           height: size,
           borderRadius: size / 2,
-          borderColor,
+          borderColor: resolvedBorderColor,
           borderWidth,
-          backgroundColor,
+          backgroundColor: resolvedBackgroundColor,
         },
         style,
       ]}>

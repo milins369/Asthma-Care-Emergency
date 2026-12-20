@@ -57,13 +57,16 @@ import {useApp} from '../context/AppContext';
 import {DEMO_DEFAULT_LOCATION} from '../data/constants';
 import type {RootStackParamList} from '../navigation/types';
 import {
+  getLatestReportApi,
+  type AiReportApiResponse,
+} from '../services/aiService';
+import {
   fetchAqiForLocation,
   isWithinAqiRefreshWindow,
 } from '../services/aqiService';
 import {FOREGROUND_LOCATION_CHECK_INTERVAL_MS} from '../services/locationService';
 import {areLocationsSameArea} from '../utils/locationMatch';
 import {
-  COLORS,
   FONT_FAMILIES,
   RADII,
   SPACING,
@@ -72,12 +75,16 @@ import {
   staggeredEntry,
   useReducedMotion,
 } from '../theme/theme';
+import {useTheme} from '../theme/ThemeContext';
+import type {ThemeColors} from '../theme/colors';
 import type {AqiReading, LocationData} from '../types/models';
 import {resolveFirstName} from '../utils/validation';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'CaretakerHome'>;
 
 export function CaretakerHomeScreen({navigation, route}: Props) {
+  const {colors, isDark} = useTheme();
+  const styles = React.useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const {patient, session, signOut, refreshPatient} = useApp();
   const {contentTopPadding} = useHeaderMetrics();
   const fromSplash = Boolean(route.params?.fromSplash);
@@ -134,6 +141,27 @@ export function CaretakerHomeScreen({navigation, route}: Props) {
   const [loadingAqi, setLoadingAqi] = useState(false);
   const [patientAqiError, setPatientAqiError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [patientReportPreview, setPatientReportPreview] =
+    useState<AiReportApiResponse | null>(null);
+
+  const patientUid = patient?.patientUid ?? session?.patientUid ?? '';
+
+  useEffect(() => {
+    if (!patientUid) {
+      return;
+    }
+    let mounted = true;
+    getLatestReportApi(patientUid)
+      .then(resp => {
+        if (mounted && resp.has_report) {
+          setPatientReportPreview(resp);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, [patientUid]);
 
   const displayedPatientLocation: LocationData =
     patientAqi?.location ?? patientLocation;
@@ -282,7 +310,7 @@ export function CaretakerHomeScreen({navigation, route}: Props) {
       <StatusBar
         translucent
         backgroundColor="transparent"
-        barStyle="dark-content"
+        barStyle={isDark ? 'light-content' : 'dark-content'}
       />
       <DrawerScaleContainer isDrawerOpen={drawerOpen}>
         <ScreenTransitionEntry
@@ -307,7 +335,7 @@ export function CaretakerHomeScreen({navigation, route}: Props) {
                   refreshing={refreshing}
                   onRefresh={handleRefresh}
                   progressViewOffset={contentTopPadding}
-                  tintColor={COLORS.black}
+                  tintColor={colors.black}
                 />
               }>
               <RNAnimated.View
@@ -366,11 +394,39 @@ export function CaretakerHomeScreen({navigation, route}: Props) {
                   <Animated.View style={arrowStyle}>
                     <ArrowRight
                       size={18}
-                      color={COLORS.black}
+                      color={colors.black}
                       strokeWidth={2}
                     />
                   </Animated.View>
                 </AnimatedPressable>
+                {patientReportPreview?.report ? (
+                  <AmbientSurface
+                    backgroundColor={isDark ? colors.surface1 : '#E9F8EE'}
+                    borderRadius={RADII.lg}
+                    style={{
+                      marginTop: SPACING.sm,
+                      padding: SPACING.md,
+                    }}>
+                    <Text
+                      style={{
+                        ...TYPOGRAPHY.caption,
+                        fontFamily: FONT_FAMILIES.title,
+                        color: colors.textPrimary,
+                        marginBottom: 4,
+                      }}>
+                      Latest 24h Wellness Summary
+                    </Text>
+                    <Text
+                      numberOfLines={3}
+                      style={{
+                        ...TYPOGRAPHY.caption,
+                        color: colors.textSecondary,
+                        lineHeight: 18,
+                      }}>
+                      {patientReportPreview.report.greeting_and_celebration}
+                    </Text>
+                  </AmbientSurface>
+                ) : null}
               </Animated.View>
 
               {/* Patient Ambient Location AQI (Read-Only) */}
@@ -389,7 +445,7 @@ export function CaretakerHomeScreen({navigation, route}: Props) {
 
                 <View style={styles.cityControlRow}>
                   <View style={styles.locationRow}>
-                    <MapPin size={16} color={COLORS.textSecondary} />
+                    <MapPin size={16} color={colors.textSecondary} />
                     <Text style={styles.currentLocationText}>
                       Patient's Location:{' '}
                       <Text
@@ -414,7 +470,7 @@ export function CaretakerHomeScreen({navigation, route}: Props) {
                     hitSlop={{top: 8, bottom: 8, left: 8, right: 8}}
                     testID="caretaker-refresh-aqi-btn">
                     <SpinningIcon spinning={loadingAqi || refreshing}>
-                      <RefreshCw size={13} color={COLORS.black} />
+                      <RefreshCw size={13} color={colors.black} />
                     </SpinningIcon>
                     <Text style={styles.refreshChipText}>
                       {loadingAqi || refreshing ? 'Refreshing...' : 'Refresh'}
@@ -442,18 +498,18 @@ export function CaretakerHomeScreen({navigation, route}: Props) {
                   containerStyle={styles.topicWrap}
                 />
                 <AmbientSurface
-                  backgroundColor={COLORS.tonalNeutral}
+                  backgroundColor={colors.tonalNeutral}
                   borderRadius={RADII.squircle}
                   style={styles.overviewSurface}>
                   <View style={styles.overviewRow}>
                     <View style={styles.overviewPill}>
-                      <Droplet size={15} color={COLORS.black} />
+                      <Droplet size={15} color={colors.black} />
                       <Text style={styles.overviewLabel}>
                         Blood Group: {patient?.bloodGroup || 'Not set'}
                       </Text>
                     </View>
                     <View style={styles.overviewPill}>
-                      <Bell size={15} color={COLORS.black} />
+                      <Bell size={15} color={colors.black} />
                       <Text style={styles.overviewLabel}>
                         Active Alarms: {activeMedsCount}
                       </Text>
@@ -465,7 +521,7 @@ export function CaretakerHomeScreen({navigation, route}: Props) {
                       onPress={() => navigation.navigate('Medications')}
                       style={styles.primaryActionPill}
                       testID="caretaker-open-meds-btn">
-                      <Bell size={17} color={COLORS.black} />
+                      <Bell size={17} color={colors.black} />
                       <Text style={styles.actionText}>
                         Manage Inhaler & Alarms
                       </Text>
@@ -476,7 +532,7 @@ export function CaretakerHomeScreen({navigation, route}: Props) {
                         onPress={handleCallPatient}
                         style={styles.callPatientPill}
                         testID="caretaker-call-patient-btn">
-                        <Phone size={17} color={COLORS.white} />
+                        <Phone size={17} color={isDark ? '#1A1D21' : colors.white} />
                         <Text style={styles.callPatientText}>
                           Call {patientFirstName}
                         </Text>
@@ -528,10 +584,10 @@ export function CaretakerHomeScreen({navigation, route}: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors, isDark: boolean) => StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.white,
   },
   safeArea: {
     flex: 1,
@@ -552,14 +608,14 @@ const styles = StyleSheet.create({
   monitoringPill: {
     alignSelf: 'flex-start',
     marginTop: SPACING.sm,
-    backgroundColor: COLORS.tonalBlue,
+    backgroundColor: colors.tonalBlue,
     borderRadius: RADII.full,
     paddingHorizontal: SPACING.md,
     paddingVertical: 6,
   },
   monitoringPillText: {
     ...TYPOGRAPHY.caption,
-    color: COLORS.black,
+    color: colors.black,
   },
   sectionBlock: {
     marginBottom: SPACING.xxl,
@@ -580,25 +636,25 @@ const styles = StyleSheet.create({
     paddingHorizontal: SPACING.md,
     paddingVertical: 6,
     borderRadius: RADII.full,
-    backgroundColor: COLORS.tonalNeutral,
+    backgroundColor: colors.tonalNeutral,
   },
   refreshChipText: {
     ...TYPOGRAPHY.caption,
     fontFamily: FONT_FAMILIES.title,
-    color: COLORS.black,
+    color: colors.black,
   },
   reportPillRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: COLORS.tonalBlue,
+    backgroundColor: colors.tonalBlue,
     borderRadius: RADII.full,
     paddingVertical: SPACING.md + 2,
     paddingHorizontal: SPACING.xl,
   },
   reportLinkText: {
     ...TYPOGRAPHY.cardTitle,
-    color: COLORS.black,
+    color: colors.black,
   },
   cityControlRow: {
     flexDirection: 'row',
@@ -616,12 +672,12 @@ const styles = StyleSheet.create({
   },
   currentLocationText: {
     ...TYPOGRAPHY.body,
-    color: COLORS.textSecondary,
+    color: colors.textSecondary,
     flex: 1,
   },
   cityBold: {
     ...TYPOGRAPHY.cardTitle,
-    color: COLORS.black,
+    color: colors.black,
   },
   overviewSurface: {
     padding: SPACING.xl,
@@ -636,14 +692,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.white,
     paddingHorizontal: SPACING.md,
     paddingVertical: SPACING.sm,
     borderRadius: RADII.full,
   },
   overviewLabel: {
     ...TYPOGRAPHY.label,
-    color: COLORS.black,
+    color: colors.black,
   },
   actionRow: {
     gap: SPACING.sm,
@@ -653,25 +709,25 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: SPACING.sm,
-    backgroundColor: COLORS.primaryAccent,
+    backgroundColor: colors.primaryAccent,
     borderRadius: RADII.full,
     paddingVertical: SPACING.md + 2,
   },
   actionText: {
     ...TYPOGRAPHY.primaryButton,
-    color: COLORS.black,
+    color: isDark ? '#1A1D21' : colors.black,
   },
   callPatientPill: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: SPACING.sm,
-    backgroundColor: COLORS.black,
+    backgroundColor: isDark ? colors.ctaBg : colors.black,
     borderRadius: RADII.full,
     paddingVertical: SPACING.md + 2,
   },
   callPatientText: {
     ...TYPOGRAPHY.primaryButton,
-    color: COLORS.white,
+    color: isDark ? colors.ctaText : colors.white,
   },
 });

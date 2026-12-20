@@ -7,11 +7,12 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import {
-  COLORS,
   SPLASH_EASE_OUT,
   TRANSITION_MOTION,
   useReducedMotion,
 } from '../theme/theme';
+import {useTheme} from '../theme/ThemeContext';
+import type {ThemeColors} from '../theme/colors';
 
 export interface StepProgressBarProps {
   totalSteps: number;
@@ -28,6 +29,8 @@ export function StepProgressBar({
   currentStep,
   style,
 }: StepProgressBarProps) {
+  const {colors, isDark} = useTheme();
+  const styles = React.useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   return (
     <View style={[styles.row, style]} testID="step-progress-bar">
       {Array.from({length: totalSteps}, (_, index) => (
@@ -48,6 +51,8 @@ function StepPill({
   isActive: boolean;
   isCompleted: boolean;
 }) {
+  const {colors, isDark} = useTheme();
+  const styles = React.useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const reduceMotion = useReducedMotion();
   const progress = useSharedValue(isActive ? 1 : 0);
   const completedProgress = useSharedValue(isCompleted ? 1 : 0);
@@ -76,12 +81,12 @@ function StepPill({
         ? interpolateColor(
             progress.value,
             [0, 1],
-            [COLORS.tonalNeutralPressed, COLORS.primaryAccent],
+            [colors.tonalNeutralPressed, colors.primaryAccent],
           )
         : interpolateColor(
             completedProgress.value,
             [0, 1],
-            [COLORS.tonalNeutralPressed, COLORS.tonalBlueStrong],
+            [colors.tonalNeutralPressed, colors.tonalBlueStrong],
           );
 
     return {
@@ -98,7 +103,7 @@ function StepPill({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors, isDark: boolean) => StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',

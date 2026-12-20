@@ -1,0 +1,8 @@
+[
+  {
+    "Source": "aerion.wearable",
+    "DetailType": "WearableAbnormality",
+    "Detail": "{\"event_id\":\"aerion-e2e-test-001\",\"patient_id\":\"123456\",\"event_timestamp\":\"2026-12-19T10:00:00Z\",\"event_type\":\"HIGH_HEART_RATE\",\"parameter\":\"bpm\",\"measured_value\":125,\"threshold\":103,\"severity\":\"WARNING\",\"device\":\"Amazfit\",\"device_model\":\"GTS\"}",
+    "EventBusName": "Aerion-Wearable-Bus"
+  }
+]

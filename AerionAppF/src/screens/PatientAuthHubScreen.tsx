@@ -17,7 +17,6 @@ import {useApp} from '../context/AppContext';
 import type {RootStackParamList} from '../navigation/types';
 import {signInPatientWithGoogle} from '../services/firebase';
 import {
-  COLORS,
   SPACING,
   TYPOGRAPHY,
   heroReveal,
@@ -25,10 +24,14 @@ import {
   smoothFadeOut,
   staggeredEntry,
 } from '../theme/theme';
+import {useTheme} from '../theme/ThemeContext';
+import type {ThemeColors} from '../theme/colors';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'PatientAuthHub'>;
 
 export function PatientAuthHubScreen({navigation}: Props) {
+  const {colors, isDark} = useTheme();
+  const styles = React.useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const {setSessionAndPatient, verifyLocationBeforeAuth} = useApp();
   const {totalHeight} = useHeaderMetrics();
   const [googleLoading, setGoogleLoading] = useState(false);
@@ -81,7 +84,7 @@ export function PatientAuthHubScreen({navigation}: Props) {
       <StatusBar
         translucent
         backgroundColor="transparent"
-        barStyle="dark-content"
+        barStyle={isDark ? 'light-content' : 'dark-content'}
       />
       <AmbientCanvasBackground />
 
@@ -92,7 +95,7 @@ export function PatientAuthHubScreen({navigation}: Props) {
             <AppLogo
               size={104}
               borderWidth={2}
-              borderColor={COLORS.primaryAccent}
+              borderColor={colors.primaryAccent}
             />
           </HeroFloatDepth>
           <BrandWordmark
@@ -164,10 +167,10 @@ export function PatientAuthHubScreen({navigation}: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors, isDark: boolean) => StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.white,
   },
   container: {
     flex: 1,
@@ -184,7 +187,7 @@ const styles = StyleSheet.create({
   },
   subtitle: {
     ...TYPOGRAPHY.body,
-    color: COLORS.textSecondary,
+    color: colors.textSecondary,
     textAlign: 'center',
     marginTop: SPACING.sm,
     maxWidth: 290,
@@ -201,16 +204,16 @@ const styles = StyleSheet.create({
   orHairline: {
     flex: 1,
     height: 1,
-    backgroundColor: COLORS.hairline,
+    backgroundColor: colors.hairline,
   },
   orText: {
     ...TYPOGRAPHY.caption,
-    color: COLORS.textMuted,
+    color: colors.textMuted,
   },
   errorText: {
     ...TYPOGRAPHY.caption,
     fontSize: 12,
-    color: COLORS.errorRed,
+    color: colors.errorRed,
     textAlign: 'center',
   },
 });

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, {useMemo} from 'react';
 import {
   Image,
   StyleSheet,
@@ -8,11 +8,12 @@ import {
   type TextStyle,
   type ViewStyle,
 } from 'react-native';
-import {COLORS, FONT_FAMILIES, TYPOGRAPHY} from '../theme/theme';
+import {useTheme} from '../theme/ThemeContext';
+import {FONT_FAMILIES, TYPOGRAPHY} from '../theme/theme';
 
 const WORDMARK_DARK = require('../../assets/aerion_wordmark_dark.png');
 const WORDMARK_WHITE = require('../../assets/aerion_wordmark_white.png');
-const WORDMARK_ASPECT = 859 / 218; // exact extracted image aspect ratio
+const WORDMARK_ASPECT = 859 / 218;
 
 export interface ThickEmberTextProps {
   text: string;
@@ -27,20 +28,19 @@ export interface ThickEmberTextProps {
   testID?: string;
 }
 
-/**
- * Clean, heavy heading text matching the Aerion logo wordmark weight.
- */
 export function ThickEmberText({
   text,
   size = 23,
   lineHeight,
-  color = COLORS.black,
+  color,
   adjustsFontSizeToFit = false,
   baseStyle = TYPOGRAPHY.topicTitle,
   containerStyle,
   textStyle,
   testID,
 }: ThickEmberTextProps) {
+  const {colors} = useTheme();
+  const resolvedColor = color ?? colors.textPrimary;
   const resolvedLineHeight = lineHeight ?? Math.round(size * 1.18);
 
   return (
@@ -56,7 +56,7 @@ export function ThickEmberText({
             fontFamily: FONT_FAMILIES.heading,
             fontSize: size,
             lineHeight: resolvedLineHeight,
-            color,
+            color: resolvedColor,
             includeFontPadding: false,
           },
           textStyle,
@@ -79,37 +79,41 @@ export interface BrandWordmarkProps {
   testID?: string;
 }
 
-/**
- * Exact extracted "Aerion" wordmark directly from the official brand logo image,
- * crisp and zero-congestion on both light and dark surfaces.
- */
 export function BrandWordmark({
   size,
   inline = false,
-  color = COLORS.black,
+  color,
   containerStyle,
   testID,
 }: BrandWordmarkProps) {
+  const {isDark} = useTheme();
   const resolvedHeight = Math.round((size ?? (inline ? 26 : 42)) * 0.86);
   const resolvedWidth = Math.round(resolvedHeight * WORDMARK_ASPECT);
-  const isLightInk =
+  const forceWhite =
     typeof color === 'string' &&
-    (color.toLowerCase() === '#fff' || color.toLowerCase() === '#ffffff');
+    (color.toLowerCase() === '#fff' ||
+      color.toLowerCase() === '#ffffff' ||
+      color.toLowerCase() === '#e6e8eb');
+  const useWhite = forceWhite || (isDark && !color);
 
-  return (
-    <View style={[styles.wordmarkWrap, containerStyle]} testID={testID}>
-      <Image
-        source={isLightInk ? WORDMARK_WHITE : WORDMARK_DARK}
-        resizeMode="contain"
-        fadeDuration={0}
-        accessibilityRole="header"
-        accessibilityLabel="Aerion"
-        style={{
-          width: resolvedWidth,
-          height: resolvedHeight,
-        }}
-      />
-    </View>
+  return useMemo(
+    () => (
+      <View style={[styles.wordmarkWrap, containerStyle]} testID={testID}>
+        <Image
+          source={useWhite ? WORDMARK_WHITE : WORDMARK_DARK}
+          resizeMode="contain"
+          fadeDuration={0}
+          accessibilityRole="header"
+          accessibilityLabel="Aerion"
+          style={{
+            width: resolvedWidth,
+            height: resolvedHeight,
+            tintColor: useWhite && isDark ? '#E6E8EB' : undefined,
+          }}
+        />
+      </View>
+    ),
+    [containerStyle, isDark, resolvedHeight, resolvedWidth, testID, useWhite],
   );
 }
 

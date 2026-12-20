@@ -1,0 +1,24 @@
+services:
+  - type: web
+    name: aerion-ai-api
+    runtime: docker
+    plan: standard
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    envVars:
+      - key: ASTHMA_SOURCE
+        value: s3
+      - key: AERION_PRELOAD_VOICE
+        value: "1"
+      - key: WEARABLE_AWS_REGION
+        value: ap-southeast-2
+      - key: OPENROUTER_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: AWS_ACCESS_KEY_ID
+        sync: false
+      - key: AWS_SECRET_ACCESS_KEY
+        sync: false
+      - key: AWS_REGION
+        value: ap-southeast-2

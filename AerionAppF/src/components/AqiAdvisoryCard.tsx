@@ -11,9 +11,9 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
+import {useTheme} from '../theme/ThemeContext';
+import type {AqiPalette, ThemeColors} from '../theme/colors';
 import {
-  AQI_COLORS,
-  COLORS,
   FONT_FAMILIES,
   MOTION,
   RADII,
@@ -23,6 +23,7 @@ import {
   smoothFadeIn,
   useReducedMotion,
 } from '../theme/theme';
+import {getAqiAdvisory} from '../utils/aqi';
 import type {AqiAttribution, AqiCategory, AqiReading} from '../types/models';
 import {AmbientSurface} from './AmbientSurface';
 import {AnimatedPressable} from './AnimatedPressable';
@@ -61,6 +62,11 @@ export function AqiAttributionFooter({
 }: {
   attributions: AqiAttribution[];
 }) {
+  const {colors, aqiColors, isDark} = useTheme();
+  const styles = React.useMemo(
+    () => createStyles(colors, aqiColors, isDark),
+    [colors, aqiColors, isDark],
+  );
   if (!attributions || attributions.length === 0) {
     return null;
   }
@@ -89,17 +95,19 @@ export function AqiAttributionFooter({
   );
 }
 
-const SPECTRUM_SEGMENTS: Array<{category: AqiCategory; color: string}> = [
-  {category: 'Good', color: AQI_COLORS.goodSegment},
-  {category: 'Moderate', color: AQI_COLORS.moderateSegment},
-  {
-    category: 'Unhealthy for sensitive groups',
-    color: AQI_COLORS.sensitiveSegment,
-  },
-  {category: 'Unhealthy', color: AQI_COLORS.unhealthySegment},
-  {category: 'Very unhealthy', color: AQI_COLORS.veryUnhealthySegment},
-  {category: 'Hazardous', color: AQI_COLORS.hazardousSegment},
-];
+function buildSpectrumSegments(aqiColors: AqiPalette): Array<{category: AqiCategory; color: string}> {
+  return [
+    {category: 'Good', color: aqiColors.goodSegment},
+    {category: 'Moderate', color: aqiColors.moderateSegment},
+    {
+      category: 'Unhealthy for sensitive groups',
+      color: aqiColors.sensitiveSegment,
+    },
+    {category: 'Unhealthy', color: aqiColors.unhealthySegment},
+    {category: 'Very unhealthy', color: aqiColors.veryUnhealthySegment},
+    {category: 'Hazardous', color: aqiColors.hazardousSegment},
+  ];
+}
 
 /**
  * Ambient Green-to-Red AQI hero surface:
@@ -172,6 +180,15 @@ export function AqiAdvisoryCard({
   errorMessage = null,
   onRetry,
 }: AqiAdvisoryCardProps) {
+  const {colors, aqiColors, isDark} = useTheme();
+  const styles = React.useMemo(
+    () => createStyles(colors, aqiColors, isDark),
+    [colors, aqiColors, isDark],
+  );
+  const SPECTRUM_SEGMENTS = React.useMemo(
+    () => buildSpectrumSegments(aqiColors),
+    [aqiColors],
+  );
   const reduceMotion = useReducedMotion();
   const [displayedAqi, setDisplayedAqi] = useState(reading?.aqi ?? 0);
   const previousAqiRef = useRef(reading?.aqi ?? 0);
@@ -255,7 +272,7 @@ export function AqiAdvisoryCard({
           <ShimmerBar
             width="32%"
             height={12}
-            tintColor={COLORS.tonalBlueStrong}
+            tintColor={colors.tonalBlueStrong}
           />
           <ShimmerBar width="22%" height={12} delayMs={120} />
         </View>
@@ -263,12 +280,12 @@ export function AqiAdvisoryCard({
           width="42%"
           height={44}
           borderRadius={RADII.lg}
-          tintColor={COLORS.tonalBlueStrong}
+          tintColor={colors.tonalBlueStrong}
           delayMs={80}
         />
         <ShimmerBar width="100%" height={8} delayMs={160} />
         <View style={styles.loadingRowCompact}>
-          <ActivityIndicator size="small" color={COLORS.black} />
+          <ActivityIndicator size="small" color={colors.textPrimary} />
           <Text style={styles.loadingText}>Reading live air quality...</Text>
         </View>
       </Animated.View>
@@ -283,7 +300,7 @@ export function AqiAdvisoryCard({
         testID="aqi-unavailable-state">
         <View style={styles.emptyHeaderRow}>
           <PopBadge activeKey={errorMessage ?? 'empty'}>
-            <ShieldAlert size={18} color={COLORS.textSecondary} />
+            <ShieldAlert size={18} color={colors.textSecondary} />
           </PopBadge>
           <Text style={styles.loadingText}>
             {errorMessage || 'Select a city to view AQI and mask guidance.'}
@@ -295,7 +312,7 @@ export function AqiAdvisoryCard({
             scaleTo={0.94}
             style={styles.retryPill}
             testID="aqi-retry-btn">
-            <RefreshCw size={13} color={COLORS.black} />
+            <RefreshCw size={13} color={colors.textPrimary} />
             <Text style={styles.retryText}>Retry</Text>
           </AnimatedPressable>
         ) : null}
@@ -303,10 +320,10 @@ export function AqiAdvisoryCard({
     );
   }
 
-  const {advisory} = reading;
+  const advisory = getAqiAdvisory(reading.aqi, aqiColors);
   const isHazardous = advisory.category === 'Hazardous';
   const insidePrimaryTextColor = isHazardous
-    ? COLORS.white
+    ? aqiColors.hazardousText
     : advisory.textColor;
   const displayTimestamp = formatReadableTimestamp(
     reading.observedAt ?? reading.updatedAt,
@@ -375,8 +392,8 @@ export function AqiAdvisoryCard({
                   size={14}
                   color={
                     isHazardous
-                      ? 'rgba(255, 255, 255, 0.85)'
-                      : COLORS.textSecondary
+                      ? 'rgba(245, 230, 231, 0.85)'
+                      : colors.textSecondary
                   }
                 />
                 <Text
@@ -389,8 +406,8 @@ export function AqiAdvisoryCard({
                 size={15}
                 color={
                   isHazardous
-                    ? 'rgba(255, 255, 255, 0.85)'
-                    : COLORS.textSecondary
+                    ? 'rgba(245, 230, 231, 0.85)'
+                    : colors.textSecondary
                 }
               />
             )}
@@ -529,8 +546,8 @@ export function AqiAdvisoryCard({
                 size={12}
                 color={
                   isHazardous
-                    ? 'rgba(255, 255, 255, 0.82)'
-                    : COLORS.textSecondary
+                    ? 'rgba(245, 230, 231, 0.82)'
+                    : colors.textSecondary
                 }
               />
               <Text
@@ -583,7 +600,7 @@ export function AqiAdvisoryCard({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors, aqiColors: AqiPalette, isDark: boolean) => StyleSheet.create({
   container: {
     marginTop: SPACING.sm,
   },
@@ -601,7 +618,7 @@ const styles = StyleSheet.create({
   },
   loadingText: {
     ...TYPOGRAPHY.body,
-    color: COLORS.textSecondary,
+    color: colors.textSecondary,
   },
   ambientPanel: {
     paddingVertical: SPACING.xl,
@@ -617,7 +634,7 @@ const styles = StyleSheet.create({
   aqiPrefix: {
     ...TYPOGRAPHY.sectionHeadingLabel,
     textTransform: 'uppercase',
-    color: COLORS.textSecondary,
+    color: colors.textSecondary,
   },
   pmRow: {
     flexDirection: 'row',
@@ -626,7 +643,7 @@ const styles = StyleSheet.create({
   },
   pmText: {
     ...TYPOGRAPHY.caption,
-    color: COLORS.textSecondary,
+    color: colors.textSecondary,
   },
   scoreRow: {
     flexDirection: 'row',
@@ -640,10 +657,10 @@ const styles = StyleSheet.create({
     ...TYPOGRAPHY.heroDisplay,
   },
   lightText: {
-    color: COLORS.white,
+    color: aqiColors.hazardousText,
   },
   lightMutedText: {
-    color: 'rgba(255, 255, 255, 0.82)',
+    color: 'rgba(245, 230, 231, 0.84)',
   },
   spectrumRow: {
     flexDirection: 'row',
@@ -673,7 +690,7 @@ const styles = StyleSheet.create({
     ...TYPOGRAPHY.caption,
     fontSize: 10.5,
     lineHeight: 14,
-    color: COLORS.textMuted,
+    color: colors.textMuted,
     marginTop: 5,
     paddingHorizontal: 4,
   },
@@ -693,13 +710,13 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 16,
     lineHeight: 23,
-    color: COLORS.black,
+    color: colors.textPrimary,
   },
   emptyWrap: {
     paddingVertical: SPACING.lg,
     paddingHorizontal: SPACING.md,
     borderRadius: RADII.lg,
-    backgroundColor: COLORS.tonalNeutral,
+    backgroundColor: isDark ? colors.surface1 : colors.tonalNeutral,
     gap: SPACING.sm,
   },
   emptyHeaderRow: {
@@ -712,7 +729,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    backgroundColor: COLORS.white,
+    backgroundColor: isDark ? colors.surface2 : '#FFFFFF',
     paddingHorizontal: SPACING.md,
     paddingVertical: 6,
     borderRadius: RADII.full,
@@ -720,7 +737,7 @@ const styles = StyleSheet.create({
   retryText: {
     ...TYPOGRAPHY.caption,
     fontFamily: FONT_FAMILIES.title,
-    color: COLORS.black,
+    color: colors.textPrimary,
   },
   metaRow: {
     flexDirection: 'row',
@@ -730,7 +747,9 @@ const styles = StyleSheet.create({
   },
   metricsSurface: {
     marginTop: SPACING.md,
-    backgroundColor: 'rgba(255, 255, 255, 0.62)',
+    backgroundColor: isDark
+      ? 'rgba(255, 255, 255, 0.06)'
+      : 'rgba(255, 255, 255, 0.62)',
     borderRadius: RADII.lg,
     overflow: 'hidden',
   },
@@ -752,12 +771,12 @@ const styles = StyleSheet.create({
   metricDividerVertical: {
     width: StyleSheet.hairlineWidth,
     marginVertical: SPACING.sm,
-    backgroundColor: 'rgba(0, 0, 0, 0.08)',
+    backgroundColor: colors.hairline,
   },
   metricDividerHorizontal: {
     height: StyleSheet.hairlineWidth,
     marginHorizontal: SPACING.md,
-    backgroundColor: 'rgba(0, 0, 0, 0.08)',
+    backgroundColor: colors.hairline,
   },
   metricDividerHazardous: {
     backgroundColor: 'rgba(255, 255, 255, 0.22)',
@@ -767,7 +786,7 @@ const styles = StyleSheet.create({
     fontSize: 11,
     lineHeight: 14,
     includeFontPadding: false,
-    color: COLORS.textSecondary,
+    color: colors.textSecondary,
     textAlign: 'center',
   },
   metricValue: {
@@ -776,7 +795,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 17,
     includeFontPadding: false,
-    color: COLORS.black,
+    color: colors.textPrimary,
     textAlign: 'center',
   },
   forecastRow: {
@@ -790,17 +809,17 @@ const styles = StyleSheet.create({
     ...TYPOGRAPHY.caption,
     fontFamily: FONT_FAMILIES.title,
     fontSize: 12,
-    color: COLORS.textSecondary,
+    color: colors.textSecondary,
   },
   forecastValues: {
     ...TYPOGRAPHY.caption,
     fontSize: 12,
-    color: COLORS.black,
+    color: colors.textPrimary,
   },
   metaText: {
     ...TYPOGRAPHY.caption,
     fontSize: 12,
-    color: COLORS.textSecondary,
+    color: colors.textSecondary,
     flex: 1,
   },
   attributionWrap: {
@@ -812,12 +831,12 @@ const styles = StyleSheet.create({
   attributionLabel: {
     ...TYPOGRAPHY.caption,
     fontSize: 11,
-    color: COLORS.textMuted,
+    color: colors.textMuted,
   },
   attributionItem: {
     ...TYPOGRAPHY.caption,
     fontSize: 11,
-    color: COLORS.textSecondary,
+    color: colors.textSecondary,
   },
   attributionLink: {
     textDecorationLine: 'underline',

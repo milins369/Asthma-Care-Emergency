@@ -38,7 +38,6 @@ import {useKeyboardHeight} from '../hooks/useKeyboardInset';
 import type {RootStackParamList} from '../navigation/types';
 import {askFaqChatbot} from '../services/aiService';
 import {
-  COLORS,
   FONT_FAMILIES,
   RADII,
   SHADOWS,
@@ -46,6 +45,8 @@ import {
   TYPOGRAPHY,
   smoothFadeIn,
 } from '../theme/theme';
+import {useTheme} from '../theme/ThemeContext';
+import type {ThemeColors} from '../theme/colors';
 import {generateId, resolveFirstName} from '../utils/validation';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'FaqChat'>;
@@ -68,19 +69,26 @@ const SUGGESTED_QUESTIONS: readonly string[] = [
 
 function sanitizeFaqAnswer(raw: string): string {
   return raw
+    .replace(/https?:\/\/\S+|www\.\S+/gi, '')
     .replace(/s3:\/\/\S+/gi, '')
     .replace(/hello\s*\(1\)\.md|hello-from-s3\.md/gi, '')
-    .replace(/\b[\w-]+\.(md|txt)\b/gi, '')
-    .replace(/\[[^\]]*(?:chunk|lines?|score|section)\s*:?[^\]]*\]/gi, '')
-    .replace(/\([^)]*(?:chunk|lines?\s*\d+|score\s*:|section\s*:|source\s*:)[^)]*\)/gi, '')
-    .replace(/^\s*(?:sources?|references?|chunks?\s+used)\s*:.*$/gim, '')
+    .replace(/\b[\w-]+\.(md|txt|json|pdf)\b/gi, '')
+    .replace(/\[[^\]]*(?:chunk|lines?|score|section|source|ref|citation|excerpt)[^\]]*\]/gi, '')
+    .replace(/\[\s*\d+(?:\s*,\s*\d+)*\s*\]/g, '')
+    .replace(/\([^)]*(?:chunk|lines?\s*\d+|score\s*:|section\s*\d+|section\s*:|source\s*:|ref\s*:|citation|excerpt)[^)]*\)/gi, '')
+    .replace(/^\s*(?:[>*_#\-•]+\s*)*(?:sources?|references?|chunks?\s+used|citations?|from\s+the\s+(?:document|guide|knowledge\s+base)|retrieved\s+from|based\s+on\s+section)\s*(?:\*|_)*\s*[:\-–—]?.*$/gim, '')
+    .replace(/(?:^|\n)\s*[>*_#\s]*(?:source|sources|reference|references|citation|citations)\s*[:\-–—][\s\S]*$/i, '')
+    .replace(/\b(?:according\s+to\s+(?:chunk|section)\s*\d+|based\s+on\s+(?:chunk|section)\s*\d+|chunk\s*#?\d+|excerpt\s*#?\d+|lines?\s*\d+\s*[-–—‑]\s*\d+)\b[,:\s\-–—]*/gi, '')
     .replace(/\bthe knowledge base\b/gi, "Aerion's asthma guide")
     .replace(/\bknowledge base\b/gi, 'asthma guide')
+    .replace(/[ \t]{2,}/g, ' ')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 }
 
 export function FaqChatScreen({navigation}: Props) {
+  const {colors, isDark} = useTheme();
+  const styles = React.useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const {patient, session} = useApp();
   const insets = useSafeAreaInsets();
   const keyboardHeight = useKeyboardHeight(true);
@@ -198,7 +206,7 @@ export function FaqChatScreen({navigation}: Props) {
       <StatusBar
         translucent
         backgroundColor="transparent"
-        barStyle="dark-content"
+        barStyle={isDark ? 'light-content' : 'dark-content'}
       />
       <AmbientCanvasBackground />
 
@@ -227,7 +235,7 @@ export function FaqChatScreen({navigation}: Props) {
                 hitSlop={{top: 8, bottom: 8, left: 8, right: 8}}
                 accessibilityRole="button"
                 accessibilityLabel="Back">
-                <ArrowLeft size={19} color={COLORS.black} strokeWidth={2} />
+                <ArrowLeft size={19} color={colors.black} strokeWidth={2} />
               </AnimatedPressable>
 
               <View style={styles.titleCenter}>
@@ -242,7 +250,7 @@ export function FaqChatScreen({navigation}: Props) {
                 accessibilityRole="button"
                 accessibilityLabel="FAQ chat options"
                 testID="faq-options-btn">
-                <MoreHorizontal size={20} color={COLORS.black} strokeWidth={2} />
+                <MoreHorizontal size={20} color={colors.black} strokeWidth={2} />
               </AnimatedPressable>
             </View>
 
@@ -298,7 +306,7 @@ export function FaqChatScreen({navigation}: Props) {
                           <View style={styles.userAvatar}>
                             <User
                               size={15}
-                              color={COLORS.black}
+                              color={colors.black}
                               strokeWidth={2}
                             />
                           </View>
@@ -339,12 +347,12 @@ export function FaqChatScreen({navigation}: Props) {
                                 size={16}
                                 color={
                                   msg.feedback === 'up'
-                                    ? COLORS.black
-                                    : COLORS.textMuted
+                                    ? colors.black
+                                    : colors.textMuted
                                 }
                                 fill={
                                   msg.feedback === 'up'
-                                    ? COLORS.primaryAccent
+                                    ? colors.primaryAccent
                                     : 'transparent'
                                 }
                               />
@@ -357,12 +365,12 @@ export function FaqChatScreen({navigation}: Props) {
                                 size={16}
                                 color={
                                   msg.feedback === 'down'
-                                    ? COLORS.black
-                                    : COLORS.textMuted
+                                    ? colors.black
+                                    : colors.textMuted
                                 }
                                 fill={
                                   msg.feedback === 'down'
-                                    ? COLORS.warmAlert
+                                    ? colors.warmAlert
                                     : 'transparent'
                                 }
                               />
@@ -381,7 +389,7 @@ export function FaqChatScreen({navigation}: Props) {
                       <View style={styles.loadingRow}>
                         <ActivityIndicator
                           size="small"
-                          color={COLORS.black}
+                          color={colors.black}
                         />
                         <Text style={styles.loadingText}>Thinking...</Text>
                       </View>
@@ -413,7 +421,7 @@ export function FaqChatScreen({navigation}: Props) {
                 <TextInput
                   style={styles.composerInput}
                   placeholder="Ask a follow-up question"
-                  placeholderTextColor={COLORS.textMuted}
+                  placeholderTextColor={colors.textMuted}
                   value={inputText}
                   onChangeText={setInputText}
                   onFocus={scrollToBottom}
@@ -439,8 +447,10 @@ export function FaqChatScreen({navigation}: Props) {
                     size={17}
                     color={
                       inputText.trim() && !sending
-                        ? COLORS.black
-                        : COLORS.textMuted
+                        ? isDark
+                          ? '#1A1D21'
+                          : colors.black
+                        : colors.textMuted
                     }
                     strokeWidth={2.3}
                   />
@@ -472,13 +482,13 @@ export function FaqChatScreen({navigation}: Props) {
             <AnimatedPressable
               onPress={() => setMenuVisible(false)}
               style={styles.modalCloseBtn}>
-              <X size={18} color={COLORS.black} />
+              <X size={18} color={colors.black} />
             </AnimatedPressable>
           </View>
           <TouchableOpacity
             onPress={handleClearChat}
             style={styles.menuRow}>
-            <Trash2 size={18} color={COLORS.black} />
+            <Trash2 size={18} color={colors.black} />
             <Text style={styles.menuRowText}>Clear Conversation</Text>
           </TouchableOpacity>
         </View>
@@ -487,21 +497,21 @@ export function FaqChatScreen({navigation}: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors, isDark: boolean) => StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.white,
   },
   container: {
     flex: 1,
   },
   sheet: {
     flex: 1,
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.white,
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
     paddingBottom: 102,
-    ...SHADOWS.subtle,
+    ...(isDark ? {} : SHADOWS.subtle),
   },
   grabberWrap: {
     alignItems: 'center',
@@ -512,7 +522,7 @@ const styles = StyleSheet.create({
     width: 38,
     height: 4,
     borderRadius: 2,
-    backgroundColor: COLORS.neutral,
+    backgroundColor: colors.neutral,
     opacity: 0.7,
   },
   headerRow: {
@@ -538,17 +548,17 @@ const styles = StyleSheet.create({
     ...TYPOGRAPHY.cardTitle,
     fontFamily: FONT_FAMILIES.title,
     fontSize: 18,
-    color: COLORS.black,
+    color: colors.black,
   },
   headerBadge: {
     fontFamily: FONT_FAMILIES.body,
     fontSize: 10,
-    color: COLORS.textMuted,
+    color: colors.textMuted,
     marginTop: 1,
   },
   headerDivider: {
     height: 1,
-    backgroundColor: COLORS.hairline,
+    backgroundColor: colors.hairline,
   },
   thread: {
     flex: 1,
@@ -571,7 +581,7 @@ const styles = StyleSheet.create({
     width: 30,
     height: 30,
     borderRadius: 15,
-    backgroundColor: COLORS.tonalBlueStrong,
+    backgroundColor: colors.tonalBlueStrong,
     alignItems: 'center',
     justifyContent: 'center',
     marginTop: 1,
@@ -584,7 +594,7 @@ const styles = StyleSheet.create({
   questionText: {
     ...TYPOGRAPHY.body,
     fontFamily: FONT_FAMILIES.body,
-    color: COLORS.black,
+    color: colors.black,
     lineHeight: 22,
   },
   botTurnWrap: {
@@ -606,11 +616,11 @@ const styles = StyleSheet.create({
   answerText: {
     ...TYPOGRAPHY.body,
     fontFamily: FONT_FAMILIES.body,
-    color: COLORS.black,
+    color: colors.black,
     lineHeight: 23,
   },
   errorAnswerText: {
-    color: COLORS.textSecondary,
+    color: colors.textSecondary,
   },
   feedbackRow: {
     flexDirection: 'row',
@@ -625,7 +635,7 @@ const styles = StyleSheet.create({
     gap: 6,
     alignSelf: 'flex-start',
     marginLeft: 42,
-    backgroundColor: COLORS.tonalBlue,
+    backgroundColor: colors.tonalBlue,
     paddingHorizontal: SPACING.md,
     paddingVertical: 6,
     borderRadius: RADII.full,
@@ -633,7 +643,7 @@ const styles = StyleSheet.create({
   configRetryText: {
     ...TYPOGRAPHY.caption,
     fontFamily: FONT_FAMILIES.title,
-    color: COLORS.black,
+    color: colors.black,
   },
   loadingRow: {
     flex: 1,
@@ -645,7 +655,7 @@ const styles = StyleSheet.create({
   loadingText: {
     ...TYPOGRAPHY.label,
     fontFamily: FONT_FAMILIES.body,
-    color: COLORS.textMuted,
+    color: colors.textMuted,
   },
   chipsOuter: {
     marginHorizontal: -SPACING.lg,
@@ -661,7 +671,7 @@ const styles = StyleSheet.create({
     gap: SPACING.sm,
   },
   suggestionChip: {
-    backgroundColor: COLORS.tonalBlue,
+    backgroundColor: colors.tonalBlue,
     borderRadius: RADII.full,
     paddingHorizontal: SPACING.md + 2,
     paddingVertical: 8,
@@ -670,30 +680,30 @@ const styles = StyleSheet.create({
     ...TYPOGRAPHY.label,
     fontFamily: FONT_FAMILIES.body,
     fontSize: 13.5,
-    color: COLORS.black,
+    color: colors.black,
   },
   composerWrap: {
     paddingHorizontal: SPACING.lg,
     paddingTop: SPACING.sm,
     paddingBottom: SPACING.md,
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.white,
   },
   composerBox: {
     flexDirection: 'row',
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: COLORS.hairlineStrong,
+    borderColor: colors.hairlineStrong,
     borderRadius: RADII.md,
     paddingLeft: SPACING.md + 2,
     paddingRight: 8,
     minHeight: 48,
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.white,
   },
   composerInput: {
     flex: 1,
     ...TYPOGRAPHY.body,
     fontFamily: FONT_FAMILIES.body,
-    color: COLORS.black,
+    color: colors.black,
     paddingVertical: 10,
   },
   sendBtn: {
@@ -705,17 +715,17 @@ const styles = StyleSheet.create({
     marginLeft: SPACING.xs,
   },
   sendBtnActive: {
-    backgroundColor: COLORS.primaryAccent,
+    backgroundColor: colors.primaryAccent,
   },
   sendBtnDisabled: {
-    backgroundColor: COLORS.tonalNeutral,
+    backgroundColor: colors.tonalNeutral,
   },
   modalCard: {
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.white,
     borderRadius: RADII.xl,
     padding: SPACING.xl,
     gap: SPACING.md,
-    ...SHADOWS.elevated,
+    ...(isDark ? {} : SHADOWS.elevated),
   },
   modalHeader: {
     flexDirection: 'row',
@@ -724,6 +734,7 @@ const styles = StyleSheet.create({
   },
   modalTitle: {
     ...TYPOGRAPHY.screenHeader,
+    color: colors.textPrimary,
     fontFamily: FONT_FAMILIES.title,
     fontSize: 20,
   },
@@ -731,7 +742,7 @@ const styles = StyleSheet.create({
     width: 34,
     height: 34,
     borderRadius: 17,
-    backgroundColor: COLORS.tonalNeutral,
+    backgroundColor: colors.tonalNeutral,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -742,35 +753,35 @@ const styles = StyleSheet.create({
     paddingVertical: SPACING.md,
     paddingHorizontal: SPACING.md,
     borderRadius: RADII.lg,
-    backgroundColor: COLORS.tonalBlue,
+    backgroundColor: colors.tonalBlue,
   },
   menuRowText: {
     ...TYPOGRAPHY.cardTitle,
     fontFamily: FONT_FAMILIES.body,
-    color: COLORS.black,
+    color: colors.black,
   },
   modalHint: {
     ...TYPOGRAPHY.caption,
     fontFamily: FONT_FAMILIES.body,
-    color: COLORS.textSecondary,
+    color: colors.textSecondary,
     lineHeight: 18,
   },
   urlInput: {
     borderWidth: 1,
-    borderColor: COLORS.hairlineStrong,
+    borderColor: colors.hairlineStrong,
     borderRadius: RADII.md,
     paddingHorizontal: SPACING.md,
     paddingVertical: 10,
     fontFamily: FONT_FAMILIES.body,
     fontSize: 14,
-    color: COLORS.black,
+    color: colors.black,
   },
   urlError: {
     ...TYPOGRAPHY.caption,
-    color: COLORS.errorRed,
+    color: colors.errorRed,
   },
   saveUrlBtn: {
-    backgroundColor: COLORS.primaryAccent,
+    backgroundColor: colors.primaryAccent,
     borderRadius: RADII.full,
     paddingVertical: SPACING.md,
     alignItems: 'center',
@@ -778,6 +789,6 @@ const styles = StyleSheet.create({
   saveUrlBtnText: {
     ...TYPOGRAPHY.primaryButton,
     fontFamily: FONT_FAMILIES.title,
-    color: COLORS.black,
+    color: isDark ? '#1A1D21' : colors.black,
   },
 });

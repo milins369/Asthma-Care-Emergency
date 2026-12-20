@@ -58,6 +58,8 @@ import {useApp} from '../context/AppContext';
 import {MEDICATION_DOSAGE_TYPES} from '../data/constants';
 import {useKeyboardHeight} from '../hooks/useKeyboardInset';
 import type {RootStackParamList} from '../navigation/types';
+import {saveDailyActivityStatusApi} from '../services/aiService';
+import {getLocalYmd} from '../services/reportHistoryService';
 import {
   logManualDoseTaken,
   summarizeTodayAdherence,
@@ -71,7 +73,6 @@ import {
   type AlarmPermissionStatus,
 } from '../services/alarmService';
 import {
-  COLORS,
   FONT_FAMILIES,
   RADII,
   SHADOWS,
@@ -83,6 +84,8 @@ import {
   smoothFadeIn,
   staggeredEntry,
 } from '../theme/theme';
+import {useTheme} from '../theme/ThemeContext';
+import type {ThemeColors} from '../theme/colors';
 import type {
   MedicationItem,
   MedicationRepeatMode,
@@ -100,6 +103,8 @@ import {
 type Props = NativeStackScreenProps<RootStackParamList, 'Medications'>;
 
 export function MedicationsScreen({navigation}: Props) {
+  const {colors, isDark} = useTheme();
+  const styles = React.useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const {patient, session, updateMedications, signOut} = useApp();
   const {contentTopPadding} = useHeaderMetrics();
   const {height: windowHeight} = useWindowDimensions();
@@ -183,6 +188,14 @@ export function MedicationsScreen({navigation}: Props) {
         scheduledTime: item.time,
       });
       setAdherenceLogs(updated);
+      if (patientUid) {
+        saveDailyActivityStatusApi({
+          patientId: patientUid,
+          activityType: 'MEDICATION_DAILY_STATUS',
+          date: getLocalYmd(),
+          completed: true,
+        }).catch(() => {});
+      }
     } catch {
       // Non-fatal
     }
@@ -368,7 +381,7 @@ export function MedicationsScreen({navigation}: Props) {
       <StatusBar
         translucent
         backgroundColor="transparent"
-        barStyle="dark-content"
+        barStyle={isDark ? 'light-content' : 'dark-content'}
       />
       <DrawerScaleContainer isDrawerOpen={drawerOpen}>
         <ScreenTransitionEntry duration={280} translateYStart={6}>
@@ -387,7 +400,7 @@ export function MedicationsScreen({navigation}: Props) {
                   navigation.navigate(homeRoute, {scrollToTopAt: Date.now()})
                 }
                 style={styles.backToDashPill}>
-                <ArrowLeft size={16} color={COLORS.black} strokeWidth={2.3} />
+                <ArrowLeft size={16} color={colors.black} strokeWidth={2.3} />
                 <Text style={styles.backToDashText}>Dashboard</Text>
               </AnimatedPressable>
 
@@ -406,10 +419,10 @@ export function MedicationsScreen({navigation}: Props) {
               {needsPermissionBanner ? (
                 <Animated.View entering={bannerEnter} exiting={bannerExit}>
                   <AmbientSurface
-                    backgroundColor={COLORS.warmAlert}
+                    backgroundColor={colors.warmAlert}
                     borderRadius={RADII.lg}
                     style={styles.permissionBanner}>
-                    <BellRing size={18} color={COLORS.black} />
+                    <BellRing size={18} color={colors.black} />
                     <View style={styles.permissionTextWrap}>
                       <Text style={styles.permissionTitle}>
                         Alarm Permission Needed
@@ -438,7 +451,7 @@ export function MedicationsScreen({navigation}: Props) {
                   accessibilityRole="button"
                   accessibilityLabel="Add Medication Alarm">
                   <View style={styles.heroAddIconOrb}>
-                    <Plus size={18} color={COLORS.black} strokeWidth={2.5} />
+                    <Plus size={18} color={colors.black} strokeWidth={2.5} />
                   </View>
                   <View style={styles.heroAddTextWrap}>
                     <Text style={styles.heroAddTitle}>
@@ -453,7 +466,7 @@ export function MedicationsScreen({navigation}: Props) {
 
               {!isCaretaker ? (
                 <AmbientSurface
-                  backgroundColor={COLORS.tonalNeutral}
+                  backgroundColor={colors.tonalNeutral}
                   borderRadius={RADII.lg}
                   style={styles.adherenceBar}>
                   <View style={styles.adherenceStat}>
@@ -486,13 +499,13 @@ export function MedicationsScreen({navigation}: Props) {
               {medications.length === 0 ? (
                 <Animated.View entering={staggeredEntry(2)}>
                   <AmbientSurface
-                    backgroundColor={COLORS.tonalNeutral}
+                    backgroundColor={colors.tonalNeutral}
                     borderRadius={RADII.squircle}
                     style={styles.emptySurface}>
                     <HeroFloatDepth amplitude={4} durationMs={3200}>
                       <AlarmClock
                         size={34}
-                        color={COLORS.textMuted}
+                        color={colors.textMuted}
                         strokeWidth={1.6}
                       />
                     </HeroFloatDepth>
@@ -513,8 +526,8 @@ export function MedicationsScreen({navigation}: Props) {
                       <AmbientSurface
                         backgroundColor={
                           med.isEnabled
-                            ? COLORS.tonalBlue
-                            : COLORS.tonalNeutral
+                            ? colors.tonalBlue
+                            : colors.tonalNeutral
                         }
                         borderRadius={RADII.squircle}
                         style={[
@@ -527,7 +540,7 @@ export function MedicationsScreen({navigation}: Props) {
                           <View style={styles.medTimeRow}>
                             <AlarmClock
                               size={17}
-                              color={COLORS.black}
+                              color={colors.black}
                               strokeWidth={2.1}
                             />
                             <Text style={styles.medTimeText}>
@@ -550,29 +563,22 @@ export function MedicationsScreen({navigation}: Props) {
                               )}
                             </Text>
                           </View>
-                          {!isCaretaker ? (
-                            <AnimatedPressable
-                              onPress={() => handleMarkTakenNow(med)}
+                          {!isCaretaker &&
+                          adherenceSummary.takenMedIdsToday.has(med.id) ? (
+                            <View
                               style={[
                                 styles.markTakenPill,
-                                adherenceSummary.takenMedIdsToday.has(med.id) &&
-                                  styles.markTakenPillDone,
+                                styles.markTakenPillDone,
                               ]}
                               testID={`medication-taken-${med.id}`}>
                               <CheckCircle2
                                 size={13}
-                                color={
-                                  adherenceSummary.takenMedIdsToday.has(med.id)
-                                    ? '#1E8E4E'
-                                    : COLORS.black
-                                }
+                                color={colors.medicationsAccent}
                               />
                               <Text style={styles.markTakenText}>
-                                {adherenceSummary.takenMedIdsToday.has(med.id)
-                                  ? 'Taken today'
-                                  : 'Mark Taken'}
+                                Taken today
                               </Text>
-                            </AnimatedPressable>
+                            </View>
                           ) : null}
                         </AnimatedPressable>
 
@@ -581,10 +587,10 @@ export function MedicationsScreen({navigation}: Props) {
                           value={med.isEnabled}
                           onValueChange={val => handleToggleAlarm(med.id, val)}
                           trackColor={{
-                            false: COLORS.neutral,
-                            true: COLORS.black,
+                            false: colors.neutral,
+                            true: colors.black,
                           }}
-                          thumbColor={COLORS.white}
+                          thumbColor={colors.white}
                           testID={`medication-toggle-${med.id}`}
                         />
                         <AnimatedPressable
@@ -592,7 +598,7 @@ export function MedicationsScreen({navigation}: Props) {
                           style={styles.deleteBtn}
                           hitSlop={{top: 8, bottom: 8, left: 8, right: 8}}
                           testID={`medication-delete-${med.id}`}>
-                          <Trash2 size={15} color={COLORS.black} />
+                          <Trash2 size={15} color={isDark ? '#1A1D21' : colors.black} />
                         </AnimatedPressable>
                       </View>
                     </AmbientSurface>
@@ -643,7 +649,7 @@ export function MedicationsScreen({navigation}: Props) {
               hitSlop={{top: 8, bottom: 8, left: 8, right: 8}}
               accessibilityRole="button"
               accessibilityLabel="Close medication modal">
-              <X size={18} color={COLORS.black} />
+              <X size={18} color={colors.black} />
             </AnimatedPressable>
           </View>
 
@@ -721,7 +727,7 @@ export function MedicationsScreen({navigation}: Props) {
                         testID={`repeat-mode-${option.key}`}>
                         <Repeat
                           size={13}
-                          color={selected ? COLORS.black : COLORS.textSecondary}
+                          color={selected ? colors.black : colors.textSecondary}
                           strokeWidth={selected ? 2.2 : 1.75}
                         />
                         <Text
@@ -779,7 +785,7 @@ export function MedicationsScreen({navigation}: Props) {
                   key={editingId ?? 'new'}
                   value={wheelTime}
                   onTimeChange={handleWheelTimeChange}
-                  rowHeight={42}
+                  rowHeight={38}
                   style={styles.wheelTimeWrap}
                   testID="med-time-wheel-picker"
                 />
@@ -843,10 +849,10 @@ export function MedicationsScreen({navigation}: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors, isDark: boolean) => StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.white,
   },
   safeArea: {
     flex: 1,
@@ -868,14 +874,14 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     paddingHorizontal: SPACING.md,
     borderRadius: RADII.full,
-    backgroundColor: COLORS.tonalNeutral,
+    backgroundColor: colors.tonalNeutral,
     marginBottom: SPACING.lg,
   },
   backToDashText: {
     ...TYPOGRAPHY.label,
     fontFamily: FONT_FAMILIES.title,
     fontSize: 15,
-    color: COLORS.black,
+    color: colors.black,
   },
   titleBlock: {
     marginBottom: SPACING.xl,
@@ -883,13 +889,14 @@ const styles = StyleSheet.create({
   },
   pageTitle: {
     ...TYPOGRAPHY.heroTitle,
+    color: colors.textPrimary,
     fontSize: 30,
     lineHeight: 36,
   },
   pageSubtitle: {
     ...TYPOGRAPHY.body,
     fontSize: 15.5,
-    color: COLORS.textSecondary,
+    color: colors.textSecondary,
   },
   permissionBanner: {
     flexDirection: 'row',
@@ -905,17 +912,17 @@ const styles = StyleSheet.create({
     ...TYPOGRAPHY.label,
     fontFamily: FONT_FAMILIES.title,
     fontSize: 15.5,
-    color: COLORS.black,
+    color: colors.black,
   },
   permissionBody: {
     ...TYPOGRAPHY.caption,
     fontSize: 13.5,
     lineHeight: 19,
-    color: COLORS.black,
+    color: colors.black,
     marginTop: 2,
   },
   permissionAction: {
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.white,
     borderRadius: RADII.full,
     paddingHorizontal: SPACING.md + 2,
     paddingVertical: 8,
@@ -924,26 +931,26 @@ const styles = StyleSheet.create({
     ...TYPOGRAPHY.caption,
     fontFamily: FONT_FAMILIES.title,
     fontSize: 14,
-    color: COLORS.black,
+    color: colors.black,
   },
   heroAddBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: SPACING.md,
-    backgroundColor: COLORS.primaryAccent,
+    backgroundColor: colors.primaryAccent,
     borderRadius: RADII.squircle,
     paddingHorizontal: SPACING.lg,
     paddingVertical: SPACING.md + 4,
     marginBottom: SPACING.xl,
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.85)',
-    ...SHADOWS.subtle,
+    borderColor: isDark ? colors.cardBorderSubtle : 'rgba(255, 255, 255, 0.85)',
+    ...(isDark ? {} : SHADOWS.subtle),
   },
   heroAddIconOrb: {
     width: 40,
     height: 40,
     borderRadius: 20,
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.white,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -954,13 +961,13 @@ const styles = StyleSheet.create({
     ...TYPOGRAPHY.primaryButton,
     fontSize: 17.5,
     lineHeight: 22,
-    color: COLORS.black,
+    color: isDark ? '#1A1D21' : colors.black,
   },
   heroAddSub: {
     ...TYPOGRAPHY.caption,
     fontSize: 14,
     lineHeight: 19,
-    color: COLORS.black,
+    color: isDark ? '#1A1D21' : colors.black,
     opacity: 0.78,
     marginTop: 3,
   },
@@ -971,12 +978,13 @@ const styles = StyleSheet.create({
   },
   emptyTitle: {
     ...TYPOGRAPHY.sectionTitle,
+    color: colors.textPrimary,
     fontSize: 20,
   },
   emptyBody: {
     ...TYPOGRAPHY.body,
     fontSize: 15.5,
-    color: COLORS.textSecondary,
+    color: colors.textSecondary,
     textAlign: 'center',
   },
   listContainer: {
@@ -996,12 +1004,12 @@ const styles = StyleSheet.create({
   adherenceNum: {
     fontFamily: FONT_FAMILIES.title,
     fontSize: 20,
-    color: COLORS.black,
+    color: colors.black,
   },
   adherenceLbl: {
     fontFamily: FONT_FAMILIES.title,
     fontSize: 11,
-    color: COLORS.textSecondary,
+    color: colors.textSecondary,
     marginTop: 2,
   },
   markTakenPill: {
@@ -1013,15 +1021,17 @@ const styles = StyleSheet.create({
     paddingHorizontal: 11,
     paddingVertical: 5,
     borderRadius: RADII.full,
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.white,
   },
   markTakenPillDone: {
-    backgroundColor: '#DFF4E8',
+    backgroundColor: isDark ? colors.medicationsSurface : '#DFF4E8',
+    borderWidth: isDark ? 1 : 0,
+    borderColor: isDark ? 'rgba(124, 201, 153, 0.28)' : 'transparent',
   },
   markTakenText: {
     fontFamily: FONT_FAMILIES.title,
     fontSize: 11.5,
-    color: COLORS.black,
+    color: colors.black,
   },
   medRowSurface: {
     flexDirection: 'row',
@@ -1046,11 +1056,12 @@ const styles = StyleSheet.create({
   },
   medTimeText: {
     ...TYPOGRAPHY.sectionTitle,
+    color: colors.textPrimary,
     fontSize: 24,
     lineHeight: 28,
   },
   dosageBadge: {
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.white,
     borderRadius: RADII.full,
     paddingHorizontal: SPACING.md,
     paddingVertical: 4,
@@ -1058,14 +1069,14 @@ const styles = StyleSheet.create({
   dosageBadgeText: {
     ...TYPOGRAPHY.caption,
     fontFamily: FONT_FAMILIES.title,
-    color: COLORS.black,
+    color: colors.black,
     fontSize: 13,
   },
   medName: {
     ...TYPOGRAPHY.cardTitle,
     fontSize: 18.5,
     lineHeight: 24,
-    color: COLORS.black,
+    color: colors.black,
   },
   medMetaRow: {
     flexDirection: 'row',
@@ -1078,19 +1089,19 @@ const styles = StyleSheet.create({
     ...TYPOGRAPHY.caption,
     fontSize: 14.5,
     lineHeight: 19,
-    color: COLORS.textSecondary,
+    color: colors.textSecondary,
   },
   medMetaSchedule: {
     ...TYPOGRAPHY.caption,
     fontFamily: FONT_FAMILIES.title,
     fontSize: 14.5,
     lineHeight: 19,
-    color: COLORS.black,
+    color: colors.black,
   },
   medMetaDot: {
     ...TYPOGRAPHY.caption,
     fontSize: 14,
-    color: COLORS.textMuted,
+    color: colors.textMuted,
   },
   medControls: {
     flexDirection: 'row',
@@ -1101,7 +1112,7 @@ const styles = StyleSheet.create({
     width: 34,
     height: 34,
     borderRadius: 17,
-    backgroundColor: COLORS.warmAlert,
+    backgroundColor: colors.warmAlert,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1110,16 +1121,16 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   modalCard: {
-    backgroundColor: 'rgba(255, 255, 255, 0.98)',
+    backgroundColor: isDark ? colors.surface3 : 'rgba(255, 255, 255, 0.98)',
     borderWidth: 1,
-    borderColor: 'rgba(168, 207, 240, 0.45)',
+    borderColor: isDark ? colors.modalBorderSubtle : 'rgba(168, 207, 240, 0.45)',
     borderRadius: RADII.xl,
     paddingHorizontal: SPACING.lg + 2,
-    paddingTop: SPACING.lg,
-    paddingBottom: SPACING.xl + 4,
+    paddingTop: SPACING.md + 2,
+    paddingBottom: SPACING.lg + 2,
     overflow: 'hidden',
-    maxHeight: '94%',
-    ...SHADOWS.elevated,
+    maxHeight: '95%',
+    ...(isDark ? {} : SHADOWS.elevated),
   },
   modalHeader: {
     flexDirection: 'row',
@@ -1129,6 +1140,7 @@ const styles = StyleSheet.create({
   },
   modalTitle: {
     ...TYPOGRAPHY.sectionTitle,
+    color: colors.textPrimary,
     fontFamily: FONT_FAMILIES.title,
     fontSize: 21,
     lineHeight: 26,
@@ -1137,7 +1149,7 @@ const styles = StyleSheet.create({
     width: 34,
     height: 34,
     borderRadius: 17,
-    backgroundColor: COLORS.tonalNeutral,
+    backgroundColor: colors.tonalNeutral,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1146,7 +1158,7 @@ const styles = StyleSheet.create({
     fontFamily: FONT_FAMILIES.title,
     fontSize: 14.5,
     lineHeight: 19,
-    color: COLORS.black,
+    color: colors.black,
     marginBottom: 5,
     marginLeft: 4,
   },
@@ -1165,10 +1177,10 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: COLORS.tonalNeutral,
+    backgroundColor: colors.tonalNeutral,
   },
   dosageChipSelected: {
-    backgroundColor: COLORS.primaryAccent,
+    backgroundColor: colors.primaryAccent,
   },
   dosageChipText: {
     ...TYPOGRAPHY.caption,
@@ -1177,11 +1189,11 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
     textAlign: 'center',
     textAlignVertical: 'center',
-    color: COLORS.textSecondary,
+    color: colors.textSecondary,
   },
   dosageChipTextSelected: {
     fontFamily: FONT_FAMILIES.title,
-    color: COLORS.black,
+    color: isDark ? '#1A1D21' : colors.black,
   },
   modalScrollContent: {
     paddingBottom: SPACING.sm + 4,
@@ -1199,22 +1211,22 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 5,
     borderRadius: RADII.full,
-    backgroundColor: COLORS.tonalNeutral,
+    backgroundColor: colors.tonalNeutral,
     paddingHorizontal: SPACING.sm,
   },
   repeatChipSelected: {
-    backgroundColor: COLORS.primaryAccent,
+    backgroundColor: colors.primaryAccent,
   },
   repeatChipText: {
     ...TYPOGRAPHY.caption,
     fontFamily: FONT_FAMILIES.title,
     fontSize: 14,
     lineHeight: 18,
-    color: COLORS.textSecondary,
+    color: colors.textSecondary,
   },
   repeatChipTextSelected: {
     fontFamily: FONT_FAMILIES.title,
-    color: COLORS.black,
+    color: isDark ? '#1A1D21' : colors.black,
   },
   weekdayPickerWrap: {
     marginTop: 2,
@@ -1230,26 +1242,26 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: COLORS.tonalNeutral,
+    backgroundColor: colors.tonalNeutral,
     alignItems: 'center',
     justifyContent: 'center',
   },
   weekdayCircleActive: {
-    backgroundColor: COLORS.primaryAccent,
+    backgroundColor: colors.primaryAccent,
   },
   weekdayText: {
     ...TYPOGRAPHY.caption,
     fontFamily: FONT_FAMILIES.title,
     fontSize: 14,
-    color: COLORS.textSecondary,
+    color: colors.textSecondary,
   },
   weekdayTextActive: {
-    color: COLORS.black,
+    color: isDark ? '#1A1D21' : colors.black,
   },
   scheduleErrorText: {
     ...TYPOGRAPHY.caption,
     fontSize: 13,
-    color: COLORS.errorRed,
+    color: colors.errorRed,
     marginTop: 4,
     marginLeft: 4,
   },
@@ -1260,6 +1272,6 @@ const styles = StyleSheet.create({
   saveModalBtn: {
     marginTop: SPACING.sm,
     marginBottom: 4,
-    ...SHADOWS.subtle,
+    ...(isDark ? {} : SHADOWS.subtle),
   },
 });

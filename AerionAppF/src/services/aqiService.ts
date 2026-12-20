@@ -206,7 +206,7 @@ async function fetchHttpsJson(url: string): Promise<Response> {
     return await fetch(url, {
       method: 'GET',
       signal: controller.signal,
-      headers: {Accept: 'application/json'},
+      headers: {Accept: 'application/json', 'User-Agent': 'AerionApp/1.0'},
     });
   } catch (err) {
     if (err instanceof Error && err.name === 'AbortError') {
@@ -679,7 +679,7 @@ export async function fetchAqiForCoordinates(
   if (!isAqiProxyConfigured()) {
     throw new AqiServiceError(
       'proxy-unconfigured',
-      'Configure your deployed Firebase Cloud Function proxy URL to enable live WAQI readings.',
+      'Live air quality updates are temporarily unavailable. Please try again shortly.',
     );
   }
 

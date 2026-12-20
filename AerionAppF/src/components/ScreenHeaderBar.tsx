@@ -16,7 +16,9 @@ import Svg, {
   Rect,
   Stop,
 } from 'react-native-svg';
-import {COLORS, SHADOWS, SPACING, TYPOGRAPHY} from '../theme/theme';
+import {useTheme} from '../theme/ThemeContext';
+import type {ThemeColors} from '../theme/colors';
+import {SHADOWS, SPACING, TYPOGRAPHY} from '../theme/theme';
 import {AnimatedPressable} from './AnimatedPressable';
 import {AppLogo} from './AppLogo';
 import {BrandWordmark} from './BrandWordmark';
@@ -50,6 +52,11 @@ interface GlassHeaderShellProps {
  * - GPU saturated live backdrop blur + pure Soft Air Blue (#A8CFF0) luminous frost
  */
 function GlassHeaderShell({children}: GlassHeaderShellProps) {
+  const {colors, isDark} = useTheme();
+  const styles = React.useMemo(
+    () => createStyles(colors, isDark),
+    [colors, isDark],
+  );
   const {topInset} = useHeaderMetrics();
   const rawId = useId();
   const safeId = rawId.replace(/[^a-zA-Z0-9_-]/g, '');
@@ -71,14 +78,14 @@ function GlassHeaderShell({children}: GlassHeaderShellProps) {
         <Svg width="100%" height="100%">
           <Defs>
             <SvgLinearGradient id={blueWashId} x1="0%" y1="0%" x2="100%" y2="100%">
-              <Stop offset="0%" stopColor={COLORS.primaryAccent} stopOpacity="0.22" />
-              <Stop offset="52%" stopColor={COLORS.white} stopOpacity="0.14" />
-              <Stop offset="100%" stopColor={COLORS.primaryAccent} stopOpacity="0.18" />
+              <Stop offset="0%" stopColor={colors.primaryAccent} stopOpacity={isDark ? '0.09' : '0.22'} />
+              <Stop offset="52%" stopColor={isDark ? colors.surface2 : '#FFFFFF'} stopOpacity={isDark ? '0.18' : '0.14'} />
+              <Stop offset="100%" stopColor={colors.primaryAccent} stopOpacity={isDark ? '0.07' : '0.18'} />
             </SvgLinearGradient>
             <RadialGradient id={blueSheenId} cx="28%" cy="18%" r="72%">
-              <Stop offset="0%" stopColor={COLORS.primaryAccent} stopOpacity="0.20" />
-              <Stop offset="65%" stopColor={COLORS.primaryAccent} stopOpacity="0.05" />
-              <Stop offset="100%" stopColor={COLORS.primaryAccent} stopOpacity="0" />
+              <Stop offset="0%" stopColor={colors.primaryAccent} stopOpacity={isDark ? '0.08' : '0.20'} />
+              <Stop offset="65%" stopColor={colors.primaryAccent} stopOpacity={isDark ? '0.02' : '0.05'} />
+              <Stop offset="100%" stopColor={colors.primaryAccent} stopOpacity="0" />
             </RadialGradient>
           </Defs>
           <Rect width="100%" height="100%" fill={`url(#${blueWashId})`} />
@@ -101,6 +108,11 @@ export interface StackHeaderProps {
 }
 
 export function StackHeader({title, onBack, rightElement}: StackHeaderProps) {
+  const {colors, isDark} = useTheme();
+  const styles = React.useMemo(
+    () => createStyles(colors, isDark),
+    [colors, isDark],
+  );
   const {dismissWithCollapse} = useScreenExit();
   return (
     <GlassHeaderShell>
@@ -117,7 +129,7 @@ export function StackHeader({title, onBack, rightElement}: StackHeaderProps) {
               accessibilityRole="button"
               accessibilityLabel="Go back"
               testID="header-back-button">
-              <ArrowLeft size={21} color={COLORS.black} strokeWidth={2} />
+              <ArrowLeft size={21} color={colors.textPrimary} strokeWidth={2} />
             </AnimatedPressable>
           ) : null}
         </View>
@@ -141,6 +153,11 @@ export function DashboardTopBar({
   onMenuPress,
   onBrandPress,
 }: DashboardTopBarProps) {
+  const {colors, isDark} = useTheme();
+  const styles = React.useMemo(
+    () => createStyles(colors, isDark),
+    [colors, isDark],
+  );
   const openingTransition = useOpeningTransition();
   const logoAnchorRef = useRef<View | null>(null);
 
@@ -179,7 +196,7 @@ export function DashboardTopBar({
             <AppLogo
               size={36}
               borderWidth={1.5}
-              borderColor={COLORS.primaryAccent}
+              borderColor={colors.primaryAccent}
             />
           </View>
           <Animated.View style={{opacity: revealOpacity}}>
@@ -202,7 +219,7 @@ export function DashboardTopBar({
             accessibilityRole="button"
             accessibilityLabel="Open navigation drawer"
             testID="hamburger-menu-button">
-            <Menu size={22} color={COLORS.black} strokeWidth={2} />
+            <Menu size={22} color={colors.textPrimary} strokeWidth={2} />
           </AnimatedPressable>
         </Animated.View>
       </View>
@@ -210,7 +227,7 @@ export function DashboardTopBar({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors, isDark: boolean) => StyleSheet.create({
   overlayRoot: {
     position: 'absolute',
     top: 0,
@@ -222,20 +239,24 @@ const styles = StyleSheet.create({
     borderBottomLeftRadius: HEADER_BOTTOM_RADIUS,
     borderBottomRightRadius: HEADER_BOTTOM_RADIUS,
     overflow: 'hidden',
-    ...SHADOWS.subtle,
+    ...(isDark ? {} : SHADOWS.subtle),
   },
   tintLayer: {
     ...StyleSheet.absoluteFillObject,
   },
   frostedVeil: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(255, 255, 255, 0.54)',
+    backgroundColor: isDark
+      ? colors.headerGlass
+      : 'rgba(255, 255, 255, 0.54)',
     borderBottomLeftRadius: HEADER_BOTTOM_RADIUS,
     borderBottomRightRadius: HEADER_BOTTOM_RADIUS,
     borderBottomWidth: 1,
     borderLeftWidth: 0.75,
     borderRightWidth: 0.75,
-    borderColor: 'rgba(255, 255, 255, 0.85)',
+    borderColor: isDark
+      ? 'rgba(255, 255, 255, 0.08)'
+      : 'rgba(255, 255, 255, 0.85)',
   },
   stackRow: {
     height: HEADER_CONTENT_HEIGHT,
@@ -260,12 +281,17 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(255, 255, 255, 0.68)',
+    backgroundColor: isDark
+      ? colors.surface2
+      : 'rgba(255, 255, 255, 0.68)',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.90)',
+    borderColor: isDark
+      ? colors.cardBorderSubtle
+      : 'rgba(255, 255, 255, 0.90)',
   },
   stackTitle: {
     ...TYPOGRAPHY.screenHeader,
+    color: colors.textPrimary,
     fontSize: 22,
     lineHeight: 26,
     includeFontPadding: false,

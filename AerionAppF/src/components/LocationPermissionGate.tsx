@@ -16,8 +16,9 @@ import {
   openAppPermissionSettings,
   openDeviceLocationSettings,
 } from '../services/locationService';
+import {useTheme} from '../theme/ThemeContext';
+import type {ThemeColors} from '../theme/colors';
 import {
-  COLORS,
   RADII,
   SPLASH_MOTION,
   SPACING,
@@ -42,6 +43,11 @@ export function LocationPermissionGate({
 }: {
   children: React.ReactNode;
 }) {
+  const {colors, isDark} = useTheme();
+  const styles = React.useMemo(
+    () => createStyles(colors, isDark),
+    [colors, isDark],
+  );
   const {
     locationPermission,
     recheckPermissionAndServices,
@@ -96,8 +102,17 @@ export function LocationPermissionGate({
       }
     });
 
+    // Silently monitor OS Location toggle while foregrounded so turning GPS OFF
+    // immediately prompts the user without nagging when ON.
+    const poll = setInterval(() => {
+      if (!isLocationPermissionPromptInFlight()) {
+        recheckPermissionAndServices();
+      }
+    }, 5000);
+
     return () => {
       sub?.remove?.();
+      clearInterval(poll);
     };
   }, [recheckPermissionAndServices]);
 
@@ -170,7 +185,10 @@ export function LocationPermissionGate({
 
   return (
     <SafeAreaView style={styles.safeArea} testID="location-permission-gate">
-      <StatusBar barStyle="dark-content" backgroundColor={COLORS.white} />
+      <StatusBar
+        barStyle={isDark ? 'light-content' : 'dark-content'}
+        backgroundColor={colors.canvas}
+      />
       <AmbientCanvasBackground />
 
       <FadeUpEntry>
@@ -181,7 +199,7 @@ export function LocationPermissionGate({
           <AppLogo
             size={88}
             borderWidth={2}
-            borderColor={COLORS.primaryAccent}
+            borderColor={colors.primaryAccent}
           />
           <BrandWordmark
             size={42}
@@ -191,11 +209,11 @@ export function LocationPermissionGate({
         </View>
 
         <AmbientSurface
-          backgroundColor={COLORS.tonalNeutral}
+          backgroundColor={isDark ? colors.surface1 : colors.tonalNeutral}
           glowColor={
             isBlocked || isServicesOff
-              ? COLORS.warmAlert
-              : COLORS.tonalBlueGlow
+              ? colors.warmAlert
+              : colors.tonalBlueGlow
           }
           borderRadius={RADII.squircle}
           style={styles.card}>
@@ -205,11 +223,15 @@ export function LocationPermissionGate({
                 {isServicesOff || isBlocked || isUnavailable ? (
                   <ShieldAlert
                     size={28}
-                    color={COLORS.emergencyRed}
+                    color={colors.emergencyRed}
                     strokeWidth={1.85}
                   />
                 ) : (
-                  <MapPin size={28} color={COLORS.black} strokeWidth={1.85} />
+                  <MapPin
+                    size={28}
+                    color={colors.textPrimary}
+                    strokeWidth={1.85}
+                  />
                 )}
               </View>
             </PopBadge>
@@ -304,51 +326,53 @@ export function LocationPermissionGate({
   );
 }
 
-const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: COLORS.white,
-  },
-  scrollContent: {
-    flexGrow: 1,
-    justifyContent: 'center',
-    paddingHorizontal: SPACING.xl,
-    paddingVertical: SPACING.xxl,
-  },
-  brandBlock: {
-    alignItems: 'center',
-    marginBottom: SPACING.xl,
-  },
-  brandWordmarkWrap: {
-    marginTop: SPACING.md,
-  },
-  card: {
-    padding: SPACING.xl,
-    alignItems: 'center',
-  },
-  iconCircle: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    backgroundColor: COLORS.white,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: SPACING.md,
-  },
-  title: {
-    ...TYPOGRAPHY.screenHeader,
-    textAlign: 'center',
-    marginBottom: SPACING.sm,
-  },
-  description: {
-    ...TYPOGRAPHY.body,
-    color: COLORS.textSecondary,
-    textAlign: 'center',
-    lineHeight: 22,
-    marginBottom: SPACING.xl,
-  },
-  actionStack: {
-    width: '100%',
-    gap: SPACING.md,
-  },
-});
+const createStyles = (colors: ThemeColors, isDark: boolean) =>
+  StyleSheet.create({
+    safeArea: {
+      flex: 1,
+      backgroundColor: colors.canvas,
+    },
+    scrollContent: {
+      flexGrow: 1,
+      justifyContent: 'center',
+      paddingHorizontal: SPACING.xl,
+      paddingVertical: SPACING.xxl,
+    },
+    brandBlock: {
+      alignItems: 'center',
+      marginBottom: SPACING.xl,
+    },
+    brandWordmarkWrap: {
+      marginTop: SPACING.md,
+    },
+    card: {
+      padding: SPACING.xl,
+      alignItems: 'center',
+    },
+    iconCircle: {
+      width: 60,
+      height: 60,
+      borderRadius: 30,
+      backgroundColor: isDark ? colors.surface2 : '#FFFFFF',
+      alignItems: 'center',
+      justifyContent: 'center',
+      marginBottom: SPACING.md,
+    },
+    title: {
+      ...TYPOGRAPHY.screenHeader,
+      color: colors.textPrimary,
+      textAlign: 'center',
+      marginBottom: SPACING.sm,
+    },
+    description: {
+      ...TYPOGRAPHY.body,
+      color: colors.textSecondary,
+      textAlign: 'center',
+      lineHeight: 22,
+      marginBottom: SPACING.xl,
+    },
+    actionStack: {
+      width: '100%',
+      gap: SPACING.md,
+    },
+  });

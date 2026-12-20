@@ -1,13 +1,9 @@
 import {AlertTriangle, Info, X} from 'lucide-react-native';
-import React from 'react';
+import React, {useMemo} from 'react';
 import {StyleSheet, Text, View} from 'react-native';
-import {
-  COLORS,
-  RADII,
-  SHADOWS,
-  SPACING,
-  TYPOGRAPHY,
-} from '../theme/theme';
+import {useTheme} from '../theme/ThemeContext';
+import type {ThemeColors} from '../theme/colors';
+import {RADII, SHADOWS, SPACING, TYPOGRAPHY} from '../theme/theme';
 import {AnimatedPressable} from './AnimatedPressable';
 import {PopBadge, ValidationShakeView} from './MotionPrimitives';
 import {PrimaryButton} from './PrimaryButton';
@@ -24,9 +20,6 @@ export interface AerionAlertModalProps {
   onCancel?: () => void;
 }
 
-/**
- * Custom Aerion confirmation/notice modal replacing Android's native Alert.alert popups.
- */
 export function AerionAlertModal({
   visible,
   title,
@@ -37,6 +30,8 @@ export function AerionAlertModal({
   onConfirm,
   onCancel,
 }: AerionAlertModalProps) {
+  const {colors, isDark} = useTheme();
+  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const closeHandler = onCancel ?? onConfirm;
 
   return (
@@ -56,9 +51,9 @@ export function AerionAlertModal({
                   destructive ? styles.iconOrbDanger : styles.iconOrbInfo,
                 ]}>
                 {destructive ? (
-                  <AlertTriangle size={24} color={COLORS.emergencyRed} />
+                  <AlertTriangle size={24} color={colors.emergencyRed} />
                 ) : (
-                  <Info size={24} color={COLORS.black} />
+                  <Info size={24} color={colors.textPrimary} />
                 )}
               </View>
             </PopBadge>
@@ -70,7 +65,7 @@ export function AerionAlertModal({
                 hitSlop={{top: 8, bottom: 8, left: 8, right: 8}}
                 accessibilityRole="button"
                 accessibilityLabel="Dismiss notice">
-                <X size={17} color={COLORS.black} />
+                <X size={17} color={colors.textPrimary} />
               </AnimatedPressable>
             </View>
           </View>
@@ -100,68 +95,72 @@ export function AerionAlertModal({
   );
 }
 
-const styles = StyleSheet.create({
-  card: {
-    backgroundColor: 'rgba(255, 255, 255, 0.94)',
-    borderWidth: 1,
-    borderColor: 'rgba(168, 207, 240, 0.45)',
-    borderRadius: RADII.xl,
-    padding: SPACING.xxl,
-    ...SHADOWS.elevated,
-  },
-  topRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    justifyContent: 'space-between',
-    marginBottom: SPACING.md,
-  },
-  topSpacer: {
-    width: 34,
-  },
-  topCloseWrap: {
-    width: 34,
-    alignItems: 'flex-end',
-  },
-  closeIconBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: COLORS.tonalNeutral,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  iconOrb: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  iconOrbInfo: {
-    backgroundColor: COLORS.tonalBlue,
-  },
-  iconOrbDanger: {
-    backgroundColor: COLORS.emergencyRedSoft,
-  },
-  title: {
-    ...TYPOGRAPHY.sectionTitle,
-    fontSize: 21,
-    textAlign: 'center',
-    marginBottom: SPACING.xs,
-  },
-  message: {
-    ...TYPOGRAPHY.body,
-    color: COLORS.textSecondary,
-    textAlign: 'center',
-    lineHeight: 22,
-    marginBottom: SPACING.xl,
-  },
-  actionRow: {
-    flexDirection: 'row',
-    gap: SPACING.sm,
-  },
-  actionBtn: {
-    flex: 1,
-    minHeight: 46,
-  },
-});
+const createStyles = (colors: ThemeColors, isDark: boolean) =>
+  StyleSheet.create({
+    card: {
+      backgroundColor: isDark ? colors.surface3 : 'rgba(255, 255, 255, 0.94)',
+      borderWidth: 1,
+      borderColor: isDark
+        ? colors.modalBorderSubtle
+        : 'rgba(168, 207, 240, 0.45)',
+      borderRadius: RADII.xl,
+      padding: SPACING.xxl,
+      ...(isDark ? {} : SHADOWS.elevated),
+    },
+    topRow: {
+      flexDirection: 'row',
+      alignItems: 'flex-start',
+      justifyContent: 'space-between',
+      marginBottom: SPACING.md,
+    },
+    topSpacer: {
+      width: 34,
+    },
+    topCloseWrap: {
+      width: 34,
+      alignItems: 'flex-end',
+    },
+    closeIconBtn: {
+      width: 34,
+      height: 34,
+      borderRadius: 17,
+      backgroundColor: colors.tonalNeutral,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    iconOrb: {
+      width: 52,
+      height: 52,
+      borderRadius: 26,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    iconOrbInfo: {
+      backgroundColor: colors.tonalBlue,
+    },
+    iconOrbDanger: {
+      backgroundColor: colors.emergencyRedSoft,
+    },
+    title: {
+      ...TYPOGRAPHY.sectionTitle,
+      color: colors.textPrimary,
+      fontSize: 21,
+      textAlign: 'center',
+      marginBottom: SPACING.xs,
+    },
+    message: {
+      ...TYPOGRAPHY.body,
+      color: colors.textSecondary,
+      textAlign: 'center',
+      lineHeight: 22,
+      marginBottom: SPACING.xl,
+    },
+    actionRow: {
+      flexDirection: 'row',
+      gap: SPACING.sm,
+    },
+    actionBtn: {
+      flex: 1,
+      minHeight: 46,
+    },
+  });

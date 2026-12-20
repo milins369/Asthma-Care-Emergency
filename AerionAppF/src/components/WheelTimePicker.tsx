@@ -11,7 +11,9 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
-import {COLORS, FONT_FAMILIES, SPACING} from '../theme/theme';
+import {FONT_FAMILIES, SPACING} from '../theme/theme';
+import {useTheme} from '../theme/ThemeContext';
+import type {ThemeColors} from '../theme/colors';
 
 export type TimePeriod = 'am' | 'pm';
 
@@ -78,6 +80,7 @@ interface WheelRowProps {
   rowHeight: number;
   scrollY: Animated.Value;
   onPress: (centerIndex: number) => void;
+  styles: ReturnType<typeof createStyles>;
 }
 
 const WheelRow = React.memo(function WheelRow({
@@ -88,6 +91,7 @@ const WheelRow = React.memo(function WheelRow({
   rowHeight,
   scrollY,
   onPress,
+  styles,
 }: WheelRowProps) {
   if (isSpacer) {
     return <View style={[styles.rowSlot, {height: rowHeight}]} />;
@@ -163,6 +167,8 @@ function WheelColumn<T extends string | number>({
   onValueChange,
   testID,
 }: WheelColumnProps<T>) {
+  const {colors, isDark} = useTheme();
+  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const scrollRef = useRef<ScrollView>(null);
   const isInteractingRef = useRef(false);
   const isMomentumRef = useRef(false);
@@ -496,6 +502,7 @@ function WheelColumn<T extends string | number>({
             rowHeight={rowHeight}
             scrollY={scrollY}
             onPress={handleRowPress}
+            styles={styles}
           />
         ))}
       </Animated.ScrollView>
@@ -516,6 +523,8 @@ export function WheelTimePicker({
   style,
   testID,
 }: WheelTimePickerProps) {
+  const {colors, isDark} = useTheme();
+  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const seed = value ?? initialTime ?? {hour: 8, minute: 0, period: 'am'};
   const currentRef = useRef<WheelTimeValue>(seed);
   const wheelHeight = rowHeight * VISIBLE_ROWS;
@@ -619,7 +628,7 @@ export function WheelTimePicker({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors, isDark: boolean) => StyleSheet.create({
   container: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -653,7 +662,7 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
     textAlign: 'center',
     textAlignVertical: 'center',
-    color: COLORS.textPrimary,
+    color: colors.textPrimary,
   },
   rowSlot: {
     width: '100%',
@@ -677,9 +686,9 @@ const styles = StyleSheet.create({
     textAlignVertical: 'center',
   },
   rowTextActive: {
-    color: COLORS.textPrimary,
+    color: colors.textPrimary,
   },
   rowTextMuted: {
-    color: COLORS.textMuted,
+    color: colors.textMuted,
   },
 });

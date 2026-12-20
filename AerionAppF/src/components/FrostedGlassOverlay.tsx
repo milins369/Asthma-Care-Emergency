@@ -1,7 +1,7 @@
 import React, {useId} from 'react';
 import {Pressable, StyleSheet, View, type StyleProp, type ViewStyle} from 'react-native';
 import Svg, {Defs, LinearGradient, RadialGradient, Rect, Stop} from 'react-native-svg';
-import {COLORS} from '../theme/theme';
+import {useTheme} from '../theme/ThemeContext';
 import {NativeBackdropBlur} from './NativeBackdropBlur';
 
 export interface FrostedGlassLayerProps {
@@ -12,17 +12,15 @@ export interface FrostedGlassLayerProps {
   showBlueSheen?: boolean;
 }
 
-/**
- * Reusable live-blurred frosted glass background layer for any surface overlapping content
- * (floating bottom docks, side drawer panels, swipe tracks).
- */
 export function FrostedGlassLayer({
   blurRadius = 38,
   excludeAncestors = 2,
-  tintColor = COLORS.primaryAccent,
+  tintColor,
   veilOpacity = 0.56,
   showBlueSheen = true,
 }: FrostedGlassLayerProps) {
+  const {colors, isDark} = useTheme();
+  const resolvedTint = tintColor ?? colors.primaryAccent;
   const rawId = useId();
   const safeId = rawId.replace(/[^a-zA-Z0-9_-]/g, '');
   const sheenId = `glass-sheen-${safeId}`;
@@ -38,9 +36,9 @@ export function FrostedGlassLayer({
           <Svg width="100%" height="100%">
             <Defs>
               <LinearGradient id={sheenId} x1="0%" y1="0%" x2="100%" y2="100%">
-                <Stop offset="0%" stopColor={tintColor} stopOpacity="0.22" />
-                <Stop offset="50%" stopColor={COLORS.white} stopOpacity="0.12" />
-                <Stop offset="100%" stopColor={tintColor} stopOpacity="0.16" />
+                <Stop offset="0%" stopColor={resolvedTint} stopOpacity={isDark ? '0.10' : '0.22'} />
+                <Stop offset="50%" stopColor={isDark ? '#262A31' : '#FFFFFF'} stopOpacity={isDark ? '0.14' : '0.12'} />
+                <Stop offset="100%" stopColor={resolvedTint} stopOpacity={isDark ? '0.08' : '0.16'} />
               </LinearGradient>
             </Defs>
             <Rect width="100%" height="100%" fill={`url(#${sheenId})`} />
@@ -50,7 +48,11 @@ export function FrostedGlassLayer({
       <View
         style={[
           styles.fill,
-          {backgroundColor: `rgba(255, 255, 255, ${veilOpacity})`},
+          {
+            backgroundColor: isDark
+              ? `rgba(24, 28, 34, ${Math.max(0.76, veilOpacity)})`
+              : `rgba(255, 255, 255, ${veilOpacity})`,
+          },
         ]}
       />
     </View>
@@ -64,15 +66,13 @@ export interface FrostedModalBackdropProps {
   onBackdropPress?: () => void;
 }
 
-/**
- * Apple-style live-blurred modal backdrop + gentle tint behind every popup dialog.
- */
 export function FrostedModalBackdrop({
   children,
   style,
   tintTone = 'neutral',
   onBackdropPress,
 }: FrostedModalBackdropProps) {
+  const {colors, isDark} = useTheme();
   const rawId = useId();
   const safeId = rawId.replace(/[^a-zA-Z0-9_-]/g, '');
   const glowId = `modal-glow-${safeId}`;
@@ -88,12 +88,12 @@ export function FrostedModalBackdrop({
                 offset="0%"
                 stopColor={
                   tintTone === 'emergency'
-                    ? COLORS.emergencyRed
-                    : COLORS.primaryAccent
+                    ? colors.emergencyRed
+                    : colors.primaryAccent
                 }
-                stopOpacity={tintTone === 'emergency' ? '0.16' : '0.18'}
+                stopOpacity={tintTone === 'emergency' ? '0.14' : isDark ? '0.10' : '0.18'}
               />
-              <Stop offset="100%" stopColor={COLORS.black} stopOpacity="0" />
+              <Stop offset="100%" stopColor="#000000" stopOpacity="0" />
             </RadialGradient>
           </Defs>
           <Rect width="100%" height="100%" fill={`url(#${glowId})`} />
@@ -101,7 +101,15 @@ export function FrostedModalBackdrop({
         <View
           style={[
             styles.fill,
-            tintTone === 'emergency' ? styles.emergencyScrim : styles.neutralScrim,
+            {
+              backgroundColor: isDark
+                ? tintTone === 'emergency'
+                  ? 'rgba(32, 8, 8, 0.72)'
+                  : colors.overlayBackdrop
+                : tintTone === 'emergency'
+                  ? 'rgba(32, 8, 8, 0.28)'
+                  : 'rgba(12, 18, 28, 0.24)',
+            },
           ]}
         />
       </View>
@@ -127,11 +135,5 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     padding: 24,
-  },
-  neutralScrim: {
-    backgroundColor: 'rgba(12, 18, 28, 0.24)',
-  },
-  emergencyScrim: {
-    backgroundColor: 'rgba(32, 8, 8, 0.28)',
   },
 });

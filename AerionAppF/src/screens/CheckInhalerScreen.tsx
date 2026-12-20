@@ -32,6 +32,8 @@ import {
   SPACING,
   TYPOGRAPHY,
 } from '../theme/theme';
+import {useTheme} from '../theme/ThemeContext';
+import type {ThemeColors} from '../theme/colors';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'CheckInhaler'>;
 
@@ -97,6 +99,11 @@ function InhalerVideoCard({
   onTogglePlay: () => void;
   onEnded: () => void;
 }) {
+  const {colors, isDark} = useTheme();
+  const styles = React.useMemo(
+    () => createStyles(colors, isDark),
+    [colors, isDark],
+  );
   const videoRef = useRef<any>(null);
   const [durationMs, setDurationMs] = useState(0);
   const [positionMs, setPositionMs] = useState(0);
@@ -115,16 +122,21 @@ function InhalerVideoCard({
 
   const progressPct =
     durationMs > 0 ? Math.min(100, (positionMs / durationMs) * 100) : 0;
+  const accentColor = isDark ? '#1A1D21' : colors.black;
+  const playOrbBg = isDark ? 'rgba(18, 20, 23, 0.72)' : COLORS.white;
+  const playBtnIconColor = isDark ? colors.ctaText : COLORS.white;
 
   return (
     <AmbientSurface
-      backgroundColor={COLORS.tonalNeutral}
+      backgroundColor={colors.tonalNeutral}
       borderRadius={RADII.squircle}
       style={styles.videoCard}>
       <View style={styles.videoHeaderRow}>
         <View style={styles.videoTagPill}>
-          <Wind size={13} color={COLORS.black} strokeWidth={2.2} />
-          <Text style={styles.videoTagText}>{item.tag}</Text>
+          <Wind size={13} color={accentColor} strokeWidth={2.2} />
+          <Text style={[styles.videoTagText, isDark && {color: accentColor}]}>
+            {item.tag}
+          </Text>
         </View>
       </View>
 
@@ -161,11 +173,15 @@ function InhalerVideoCard({
             isPlaying ? `Pause ${item.heading}` : `Play ${item.heading}`
           }>
           {!isPlaying ? (
-            <View style={styles.centerPlayOrb}>
+            <View
+              style={[
+                styles.centerPlayOrb,
+                isDark && {backgroundColor: playOrbBg},
+              ]}>
               <Play
                 size={26}
-                color={COLORS.black}
-                fill={COLORS.black}
+                color={isDark ? colors.textPrimary : COLORS.black}
+                fill={isDark ? colors.textPrimary : COLORS.black}
                 style={{marginLeft: 2}}
               />
             </View>
@@ -178,15 +194,21 @@ function InhalerVideoCard({
       <View style={styles.controlsRow}>
         <TouchableOpacity onPress={onTogglePlay} style={styles.ctrlBtn}>
           {isPlaying ? (
-            <Pause size={15} color={COLORS.white} />
+            <Pause size={15} color={playBtnIconColor} />
           ) : (
-            <Play size={15} color={COLORS.white} />
+            <Play size={15} color={playBtnIconColor} />
           )}
           <Text style={styles.ctrlBtnText}>{isPlaying ? 'Pause' : 'Play'}</Text>
         </TouchableOpacity>
 
         <View style={styles.progressTrack}>
-          <View style={[styles.progressFill, {width: `${progressPct}%`}]} />
+          <View
+            style={[
+              styles.progressFill,
+              {width: `${progressPct}%`},
+              isDark && {backgroundColor: colors.inhalerAccent},
+            ]}
+          />
         </View>
 
         <Text style={styles.timeText}>
@@ -197,7 +219,7 @@ function InhalerVideoCard({
           onPress={handleRestart}
           style={styles.restartBtn}
           accessibilityLabel={`Restart ${item.heading}`}>
-          <RotateCcw size={15} color={COLORS.black} />
+          <RotateCcw size={15} color={colors.textPrimary} />
         </TouchableOpacity>
       </View>
     </AmbientSurface>
@@ -205,6 +227,8 @@ function InhalerVideoCard({
 }
 
 export function CheckInhalerScreen({navigation}: Props) {
+  const {colors, isDark} = useTheme();
+  const styles = React.useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const {contentTopPadding} = useHeaderMetrics();
   const [activeVideoId, setActiveVideoId] = useState<string | null>(null);
 
@@ -213,7 +237,7 @@ export function CheckInhalerScreen({navigation}: Props) {
       <StatusBar
         translucent
         backgroundColor="transparent"
-        barStyle="dark-content"
+        barStyle={isDark ? 'light-content' : 'dark-content'}
       />
       <ScreenTransitionEntry duration={260} translateYStart={6}>
         <View style={styles.safeArea}>
@@ -228,7 +252,7 @@ export function CheckInhalerScreen({navigation}: Props) {
               captureOrigin={false}
               onPress={() => navigation.goBack()}
               style={styles.backPill}>
-              <ArrowLeft size={16} color={COLORS.black} strokeWidth={2.3} />
+              <ArrowLeft size={16} color={colors.black} strokeWidth={2.3} />
               <Text style={styles.backPillText}>Back</Text>
             </AnimatedPressable>
 
@@ -236,7 +260,7 @@ export function CheckInhalerScreen({navigation}: Props) {
 
             {/* Exact letter-to-letter paragraph from Inhaler_tech.txt */}
             <AmbientSurface
-              backgroundColor={COLORS.tonalBlue}
+              backgroundColor={colors.tonalBlue}
               borderRadius={RADII.squircle}
               style={styles.studyCard}>
               <Text style={styles.studyParagraph} testID="inhaler-tech-text">
@@ -262,7 +286,7 @@ export function CheckInhalerScreen({navigation}: Props) {
 
             {/* Sources section at end of page (no numbering) */}
             <AmbientSurface
-              backgroundColor={COLORS.tonalNeutral}
+              backgroundColor={colors.tonalNeutral}
               borderRadius={RADII.lg}
               style={styles.sourcesCard}>
               <Text style={styles.sourcesTitle}>Sources</Text>
@@ -305,8 +329,8 @@ export function CheckInhalerScreen({navigation}: Props) {
   );
 }
 
-const styles = StyleSheet.create({
-  root: {flex: 1, backgroundColor: COLORS.white},
+const createStyles = (colors: ThemeColors, isDark: boolean) => StyleSheet.create({
+  root: {flex: 1, backgroundColor: colors.white},
   safeArea: {flex: 1},
   scroll: {flex: 1},
   scrollContent: {
@@ -321,17 +345,17 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     paddingHorizontal: SPACING.md,
     borderRadius: RADII.full,
-    backgroundColor: COLORS.tonalNeutral,
+    backgroundColor: colors.tonalNeutral,
     marginBottom: SPACING.md,
   },
   backPillText: {
     fontFamily: FONT_FAMILIES.title,
     fontSize: 13.5,
-    color: COLORS.black,
+    color: colors.black,
   },
   pageTitle: {
     ...TYPOGRAPHY.heroTitle,
-    color: COLORS.black,
+    color: colors.black,
     marginBottom: SPACING.md,
   },
   studyCard: {
@@ -342,12 +366,12 @@ const styles = StyleSheet.create({
     fontFamily: FONT_FAMILIES.title,
     fontSize: 14.5,
     lineHeight: 22,
-    color: COLORS.black,
+    color: colors.black,
   },
   sectionTitle: {
     fontFamily: FONT_FAMILIES.title,
     fontSize: 18,
-    color: COLORS.black,
+    color: colors.black,
     marginBottom: SPACING.md,
   },
   videoCard: {
@@ -362,7 +386,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    backgroundColor: COLORS.primaryAccent,
+    backgroundColor: colors.primaryAccent,
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: RADII.full,
@@ -370,17 +394,17 @@ const styles = StyleSheet.create({
   videoTagText: {
     fontFamily: FONT_FAMILIES.title,
     fontSize: 11,
-    color: COLORS.black,
+    color: isDark ? '#1A1D21' : colors.black,
   },
   videoHeading: {
     fontFamily: FONT_FAMILIES.title,
     fontSize: 16.5,
-    color: COLORS.black,
+    color: colors.black,
   },
   videoSub: {
     fontFamily: FONT_FAMILIES.title,
     fontSize: 12,
-    color: COLORS.textSecondary,
+    color: colors.textSecondary,
     marginTop: 2,
     marginBottom: SPACING.md,
   },
@@ -389,7 +413,7 @@ const styles = StyleSheet.create({
     height: 196,
     borderRadius: RADII.lg,
     overflow: 'hidden',
-    backgroundColor: COLORS.black,
+    backgroundColor: colors.black,
     position: 'relative',
   },
   nativeVideo: {
@@ -412,7 +436,7 @@ const styles = StyleSheet.create({
   videoError: {
     fontFamily: FONT_FAMILIES.title,
     fontSize: 11.5,
-    color: COLORS.emergencyRed,
+    color: colors.emergencyRed,
     marginTop: 6,
   },
   controlsRow: {
@@ -425,7 +449,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: COLORS.black,
+    backgroundColor: colors.black,
     paddingHorizontal: 12,
     paddingVertical: 7,
     borderRadius: RADII.full,
@@ -433,7 +457,7 @@ const styles = StyleSheet.create({
   ctrlBtnText: {
     fontFamily: FONT_FAMILIES.title,
     fontSize: 11.5,
-    color: COLORS.white,
+    color: isDark ? '#1A1D21' : colors.white,
   },
   progressTrack: {
     flex: 1,
@@ -449,13 +473,13 @@ const styles = StyleSheet.create({
   timeText: {
     fontFamily: FONT_FAMILIES.title,
     fontSize: 10.5,
-    color: COLORS.textSecondary,
+    color: colors.textSecondary,
   },
   restartBtn: {
     width: 30,
     height: 30,
     borderRadius: 15,
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.white,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -467,13 +491,13 @@ const styles = StyleSheet.create({
   sourcesTitle: {
     fontFamily: FONT_FAMILIES.title,
     fontSize: 16,
-    color: COLORS.black,
+    color: colors.black,
   },
   sourceItem: {
     fontFamily: FONT_FAMILIES.title,
     fontSize: 12,
     lineHeight: 18,
-    color: COLORS.textSecondary,
+    color: colors.textSecondary,
   },
   doiLinkRow: {
     flexDirection: 'row',

@@ -40,6 +40,7 @@ import {useApp} from '../context/AppContext';
 import type {RootStackParamList} from '../navigation/types';
 import {
   abandonVoiceSession,
+  getVoiceQuotaApi,
   sendVoiceTurn,
   startVoiceSession,
   type VoicePromptAudio,
@@ -56,8 +57,9 @@ import {
   stopAudioPlayback,
   subscribeToAudioLevel,
 } from '../services/voiceAudioService';
+import {useTheme} from '../theme/ThemeContext';
+import type {ThemeColors} from '../theme/colors';
 import {
-  COLORS,
   FONT_FAMILIES,
   RADII,
   SHADOWS,
@@ -87,6 +89,11 @@ function formatCallDuration(totalSeconds: number): string {
 }
 
 export function AiVoiceCallScreen({navigation}: Props) {
+  const {colors, isDark} = useTheme();
+  const styles = React.useMemo(
+    () => createStyles(colors, isDark),
+    [colors, isDark],
+  );
   const {patient, session} = useApp();
   const insets = useSafeAreaInsets();
 
@@ -103,6 +110,29 @@ export function AiVoiceCallScreen({navigation}: Props) {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [endCountdown, setEndCountdown] = useState<number | null>(null);
+  const [dailyRemaining, setDailyRemaining] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (!patientUid) {
+      return;
+    }
+    let mounted = true;
+    getVoiceQuotaApi(patientUid)
+      .then(q => {
+        if (mounted) {
+          setDailyRemaining(q.remaining);
+          if (!q.allowed) {
+            setStatusText(
+              "You've completed today's 2 voice check-ins. Please come back tomorrow.",
+            );
+          }
+        }
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, [patientUid]);
 
   const activeSessionIdRef = useRef<string | null>(null);
   const callAbortedRef = useRef(false);
@@ -372,8 +402,30 @@ export function AiVoiceCallScreen({navigation}: Props) {
     }, 1000);
 
     try {
+      setStatusText('Checking today’s voice check-in availability...');
+      if (patientUid) {
+        try {
+          const quota = await getVoiceQuotaApi(patientUid);
+          setDailyRemaining(quota.remaining);
+          if (!quota.allowed) {
+            if (callTimerRef.current) {
+              clearInterval(callTimerRef.current);
+              callTimerRef.current = null;
+            }
+            setPhase('error');
+            setErrorMessage(
+              "You've completed today's 2 voice check-ins. Please try again tomorrow.",
+            );
+            setStatusText('Daily limit reached (2/2 today)');
+            return;
+          }
+        } catch {
+          // Server enforces the 2/day limit authoritatively on /voice/start
+        }
+      }
       setStatusText('Connecting to Aerion Voice...');
       const startRes = await startVoiceSession({patientId: patientUid});
+      setDailyRemaining(prev => (prev !== null ? Math.max(0, prev - 1) : null));
       if (callAbortedRef.current || !mountedRef.current) {
         activeSessionIdRef.current = startRes.session_id;
         persistIncompleteSession('cancelled_before_start').catch(() => {});
@@ -494,6 +546,13 @@ export function AiVoiceCallScreen({navigation}: Props) {
         ? (StatusBar.currentHeight ?? 24) + 10
         : 18;
   const bottomPad = Math.max(insets.bottom, 18) + 18;
+  const voiceAccent = isDark ? colors.voiceCallAccent : colors.primaryAccent;
+  const voiceInk = isDark ? colors.textPrimary : colors.white;
+  const voiceOnFill = isDark ? colors.ctaText : colors.black;
+  const voiceOrbTop = isDark ? '#5894C9' : '#6FB0EC';
+  const voiceOrbMid = isDark ? colors.voiceCallAccent : colors.primaryAccent;
+  const voiceOrbSoft = isDark ? '#C3DDF4' : '#DCECFB';
+  const voiceOrbHighlight = isDark ? '#E6E8EB' : colors.white;
 
   return (
     <View style={styles.root}>
@@ -511,7 +570,7 @@ export function AiVoiceCallScreen({navigation}: Props) {
           accessibilityRole="button"
           accessibilityLabel="Back"
           testID="voice-back-btn">
-          <ArrowLeft size={20} color={COLORS.white} strokeWidth={2} />
+          <ArrowLeft size={20} color={voiceInk} strokeWidth={2} />
         </TouchableOpacity>
 
         <View style={styles.topCenter}>
@@ -523,13 +582,17 @@ export function AiVoiceCallScreen({navigation}: Props) {
                 ? ` • ${activeLanguage === 'hi' ? 'Hindi' : 'English'}`
                 : ''}
             </Text>
+          ) : dailyRemaining !== null ? (
+            <Text style={styles.topTimer} testID="voice-quota-text">
+              {dailyRemaining}/2 left today
+            </Text>
           ) : null}
         </View>
 
         <View style={{width: 44, height: 44}} />
       </View>
 
-      {/* Center Opaque Light-Blue Bubble (ChatGPT Voice Mode inspired, #A8CFF0) */}
+      {/* Center Opaque Light-Blue Bubble (ChatGPT Voice Mode inspired) */}
       <View style={styles.centerStage}>
         <Animated.View style={[styles.orbWrap, orbAnimatedStyle]}>
           <Svg width={ORB_SIZE} height={ORB_SIZE} viewBox="0 0 228 228">
@@ -540,10 +603,10 @@ export function AiVoiceCallScreen({navigation}: Props) {
                 y1="0%"
                 x2="50%"
                 y2="100%">
-                <Stop offset="0%" stopColor="#6FB0EC" stopOpacity="1" />
-                <Stop offset="48%" stopColor={COLORS.primaryAccent} stopOpacity="1" />
-                <Stop offset="78%" stopColor="#DCECFB" stopOpacity="1" />
-                <Stop offset="100%" stopColor={COLORS.white} stopOpacity="1" />
+                <Stop offset="0%" stopColor={voiceOrbTop} stopOpacity="1" />
+                <Stop offset="48%" stopColor={voiceOrbMid} stopOpacity="1" />
+                <Stop offset="78%" stopColor={voiceOrbSoft} stopOpacity="1" />
+                <Stop offset="100%" stopColor={voiceOrbHighlight} stopOpacity="1" />
               </SvgLinearGradient>
               <RadialGradient
                 id="aerionCloudMist"
@@ -551,9 +614,9 @@ export function AiVoiceCallScreen({navigation}: Props) {
                 cy="74%"
                 rx="54%"
                 ry="42%">
-                <Stop offset="0%" stopColor={COLORS.white} stopOpacity="0.96" />
-                <Stop offset="58%" stopColor="#EAF4FD" stopOpacity="0.65" />
-                <Stop offset="100%" stopColor={COLORS.primaryAccent} stopOpacity="0" />
+                <Stop offset="0%" stopColor={voiceOrbHighlight} stopOpacity="0.94" />
+                <Stop offset="58%" stopColor={voiceOrbSoft} stopOpacity="0.62" />
+                <Stop offset="100%" stopColor={voiceAccent} stopOpacity="0" />
               </RadialGradient>
             </Defs>
             {/* Solid opaque light-blue bubble */}
@@ -614,9 +677,9 @@ export function AiVoiceCallScreen({navigation}: Props) {
               accessibilityLabel="Toggle speaker"
               testID="voice-speaker-toggle">
               {isSpeakerOn ? (
-                <Volume2 size={20} color={COLORS.white} strokeWidth={2} />
+                <Volume2 size={20} color={voiceInk} strokeWidth={2} />
               ) : (
-                <VolumeX size={20} color={COLORS.neutral} strokeWidth={2} />
+                <VolumeX size={20} color={colors.neutral} strokeWidth={2} />
               )}
               <Text style={styles.speakerPillText}>
                 {isSpeakerOn ? 'Speaker On' : 'Speaker Off'}
@@ -630,9 +693,9 @@ export function AiVoiceCallScreen({navigation}: Props) {
               accessibilityLabel={isMuted ? 'Unmute microphone' : 'Mute microphone'}
               testID="voice-mute-toggle">
               {isMuted ? (
-                <MicOff size={22} color={COLORS.black} strokeWidth={2} />
+                <MicOff size={22} color={isDark ? colors.ctaText : colors.white} strokeWidth={2} />
               ) : (
-                <Mic size={22} color={COLORS.white} strokeWidth={2} />
+                <Mic size={22} color={voiceInk} strokeWidth={2} />
               )}
             </TouchableOpacity>
 
@@ -642,22 +705,28 @@ export function AiVoiceCallScreen({navigation}: Props) {
               accessibilityRole="button"
               accessibilityLabel="End call"
               testID="voice-end-call-btn">
-              <X size={25} color={COLORS.black} strokeWidth={2.4} />
+              <X size={25} color={voiceOnFill} strokeWidth={2.4} />
             </TouchableOpacity>
           </>
         ) : (
           <View style={styles.idleActionsRow}>
             <TouchableOpacity
               onPress={startCall}
-              style={styles.startCallPill}
+              style={[
+                styles.startCallPill,
+                dailyRemaining === 0 && styles.startCallPillDisabled,
+              ]}
+              disabled={dailyRemaining === 0}
               accessibilityRole="button"
               accessibilityLabel="Start AI Voice Call"
               testID="voice-start-call-btn">
-              <PhoneCall size={20} color={COLORS.black} strokeWidth={2.2} />
+              <PhoneCall size={20} color={voiceOnFill} strokeWidth={2.2} />
               <Text style={styles.startCallText}>
-                {phase === 'error' || phase === 'ended'
-                  ? 'Start Call Again'
-                  : 'Start Call'}
+                {dailyRemaining === 0
+                  ? 'Daily Limit Reached (2/2)'
+                  : phase === 'error' || phase === 'ended'
+                    ? 'Start Call Again'
+                    : 'Start Call'}
               </Text>
             </TouchableOpacity>
 
@@ -666,7 +735,7 @@ export function AiVoiceCallScreen({navigation}: Props) {
               style={styles.endCallCircle}
               accessibilityRole="button"
               accessibilityLabel="Close">
-              <X size={25} color={COLORS.black} strokeWidth={2.4} />
+              <X size={25} color={voiceOnFill} strokeWidth={2.4} />
             </TouchableOpacity>
           </View>
         )}
@@ -676,214 +745,236 @@ export function AiVoiceCallScreen({navigation}: Props) {
   );
 }
 
-const styles = StyleSheet.create({
-  root: {
-    flex: 1,
-    backgroundColor: COLORS.black,
-  },
-  topBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: SPACING.xl,
-  },
-  topCircleBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: 'rgba(255, 255, 255, 0.14)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  topCenter: {
-    alignItems: 'center',
-  },
-  topTitle: {
-    fontFamily: FONT_FAMILIES.title,
-    fontSize: 17,
-    color: COLORS.white,
-  },
-  topTimer: {
-    fontFamily: FONT_FAMILIES.body,
-    fontSize: 12,
-    color: COLORS.primaryAccent,
-    marginTop: 2,
-  },
-  centerStage: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: SPACING.xl,
-    gap: SPACING.lg,
-  },
-  orbWrap: {
-    width: ORB_SIZE,
-    height: ORB_SIZE,
-    borderRadius: ORB_SIZE / 2,
-    overflow: 'hidden',
-    backgroundColor: COLORS.primaryAccent,
-    marginBottom: SPACING.md,
-  },
-  statusLabel: {
-    fontFamily: FONT_FAMILIES.title,
-    fontSize: 18,
-    color: COLORS.white,
-    textAlign: 'center',
-  },
-  captionText: {
-    fontFamily: FONT_FAMILIES.body,
-    fontSize: 14.5,
-    lineHeight: 21,
-    color: 'rgba(255, 255, 255, 0.82)',
-    textAlign: 'center',
-    maxWidth: 320,
-  },
-  errorText: {
-    fontFamily: FONT_FAMILIES.body,
-    fontSize: 13.5,
-    color: COLORS.warmAlert,
-    textAlign: 'center',
-    maxWidth: 300,
-  },
-  countdownPill: {
-    backgroundColor: 'rgba(168, 207, 240, 0.22)',
-    borderRadius: RADII.full,
-    paddingHorizontal: SPACING.lg,
-    paddingVertical: 8,
-  },
-  countdownText: {
-    fontFamily: FONT_FAMILIES.title,
-    fontSize: 13,
-    color: COLORS.primaryAccent,
-  },
-  doneSpeakingPill: {
-    backgroundColor: 'rgba(255, 255, 255, 0.14)',
-    borderRadius: RADII.full,
-    paddingHorizontal: SPACING.lg,
-    paddingVertical: 9,
-  },
-  doneSpeakingText: {
-    fontFamily: FONT_FAMILIES.body,
-    fontSize: 13,
-    color: COLORS.white,
-  },
-  bottomBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: SPACING.xl,
-    gap: SPACING.md,
-  },
-  idleActionsRow: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: SPACING.md,
-  },
-  startCallPill: {
-    flex: 1,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: COLORS.primaryAccent,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: SPACING.sm,
-  },
-  startCallText: {
-    fontFamily: FONT_FAMILIES.title,
-    fontSize: 16,
-    color: COLORS.black,
-  },
-  speakerPill: {
-    flex: 1,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: 'rgba(255, 255, 255, 0.16)',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: SPACING.sm,
-    paddingHorizontal: SPACING.md,
-  },
-  speakerPillText: {
-    fontFamily: FONT_FAMILIES.body,
-    fontSize: 15,
-    color: COLORS.white,
-  },
-  circleControl: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: 'rgba(255, 255, 255, 0.16)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  circleControlMuted: {
-    backgroundColor: COLORS.white,
-  },
-  endCallCircle: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: COLORS.white,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  modalCard: {
-    backgroundColor: COLORS.white,
-    borderRadius: RADII.xl,
-    padding: SPACING.xl,
-    gap: SPACING.md,
-    ...SHADOWS.elevated,
-  },
-  modalHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  modalTitle: {
-    ...TYPOGRAPHY.screenHeader,
-    fontFamily: FONT_FAMILIES.title,
-    fontSize: 20,
-  },
-  modalCloseBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    backgroundColor: COLORS.tonalNeutral,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  modalHint: {
-    ...TYPOGRAPHY.caption,
-    fontFamily: FONT_FAMILIES.body,
-    color: COLORS.textSecondary,
-    lineHeight: 18,
-  },
-  urlInput: {
-    borderWidth: 1,
-    borderColor: COLORS.hairlineStrong,
-    borderRadius: RADII.md,
-    paddingHorizontal: SPACING.md,
-    paddingVertical: 10,
-    fontFamily: FONT_FAMILIES.body,
-    fontSize: 14,
-    color: COLORS.black,
-  },
-  urlError: {
-    ...TYPOGRAPHY.caption,
-    color: COLORS.errorRed,
-  },
-  saveUrlBtn: {
-    backgroundColor: COLORS.primaryAccent,
-    borderRadius: RADII.full,
-    paddingVertical: SPACING.md,
-    alignItems: 'center',
-  },
-  saveUrlBtnText: {
-    ...TYPOGRAPHY.primaryButton,
-    fontFamily: FONT_FAMILIES.title,
-    color: COLORS.black,
-  },
-});
+const createStyles = (colors: ThemeColors, isDark: boolean) => {
+  const voiceInk = isDark ? colors.textPrimary : colors.white;
+  const voiceAccent = isDark ? colors.voiceCallAccent : colors.primaryAccent;
+  const voiceSurface = isDark ? colors.voiceCallSurface : colors.black;
+  const voiceSurfaceAlt = isDark ? '#1F2E3D' : 'rgba(255, 255, 255, 0.14)';
+  const voiceOnFill = isDark ? colors.ctaText : colors.black;
+  return StyleSheet.create({
+    root: {
+      flex: 1,
+      backgroundColor: voiceSurface,
+    },
+    topBar: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: SPACING.xl,
+    },
+    topCircleBtn: {
+      width: 44,
+      height: 44,
+      borderRadius: 22,
+      backgroundColor: voiceSurfaceAlt,
+      borderWidth: isDark ? 1 : 0,
+      borderColor: isDark ? 'rgba(134, 188, 232, 0.20)' : 'transparent',
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    topCenter: {
+      alignItems: 'center',
+    },
+    topTitle: {
+      fontFamily: FONT_FAMILIES.title,
+      fontSize: 17,
+      color: voiceInk,
+    },
+    topTimer: {
+      fontFamily: FONT_FAMILIES.body,
+      fontSize: 12,
+      color: voiceAccent,
+      marginTop: 2,
+    },
+    centerStage: {
+      flex: 1,
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingHorizontal: SPACING.xl,
+      gap: SPACING.lg,
+    },
+    orbWrap: {
+      width: ORB_SIZE,
+      height: ORB_SIZE,
+      borderRadius: ORB_SIZE / 2,
+      overflow: 'hidden',
+      backgroundColor: voiceAccent,
+      marginBottom: SPACING.md,
+    },
+    statusLabel: {
+      fontFamily: FONT_FAMILIES.title,
+      fontSize: 18,
+      color: voiceInk,
+      textAlign: 'center',
+    },
+    captionText: {
+      fontFamily: FONT_FAMILIES.body,
+      fontSize: 14.5,
+      lineHeight: 21,
+      color: isDark ? colors.textSecondary : 'rgba(255, 255, 255, 0.82)',
+      textAlign: 'center',
+      maxWidth: 320,
+    },
+    errorText: {
+      fontFamily: FONT_FAMILIES.body,
+      fontSize: 13.5,
+      color: isDark ? colors.emergencyRed : colors.warmAlert,
+      textAlign: 'center',
+      maxWidth: 300,
+    },
+    countdownPill: {
+      backgroundColor: isDark
+        ? 'rgba(134, 188, 232, 0.16)'
+        : 'rgba(168, 207, 240, 0.22)',
+      borderRadius: RADII.full,
+      paddingHorizontal: SPACING.lg,
+      paddingVertical: 8,
+    },
+    countdownText: {
+      fontFamily: FONT_FAMILIES.title,
+      fontSize: 13,
+      color: voiceAccent,
+    },
+    doneSpeakingPill: {
+      backgroundColor: voiceSurfaceAlt,
+      borderRadius: RADII.full,
+      paddingHorizontal: SPACING.lg,
+      paddingVertical: 9,
+    },
+    doneSpeakingText: {
+      fontFamily: FONT_FAMILIES.body,
+      fontSize: 13,
+      color: voiceInk,
+    },
+    bottomBar: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: SPACING.xl,
+      gap: SPACING.md,
+    },
+    idleActionsRow: {
+      flex: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: SPACING.md,
+    },
+    startCallPill: {
+      flex: 1,
+      height: 56,
+      borderRadius: 28,
+      backgroundColor: voiceAccent,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: SPACING.sm,
+    },
+    startCallPillDisabled: {
+      opacity: 0.55,
+    },
+    startCallText: {
+      fontFamily: FONT_FAMILIES.title,
+      fontSize: 16,
+      color: voiceOnFill,
+    },
+    speakerPill: {
+      flex: 1,
+      height: 56,
+      borderRadius: 28,
+      backgroundColor: voiceSurfaceAlt,
+      borderWidth: isDark ? 1 : 0,
+      borderColor: isDark ? 'rgba(134, 188, 232, 0.18)' : 'transparent',
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: SPACING.sm,
+      paddingHorizontal: SPACING.md,
+    },
+    speakerPillText: {
+      fontFamily: FONT_FAMILIES.body,
+      fontSize: 15,
+      color: voiceInk,
+    },
+    circleControl: {
+      width: 56,
+      height: 56,
+      borderRadius: 28,
+      backgroundColor: voiceSurfaceAlt,
+      borderWidth: isDark ? 1 : 0,
+      borderColor: isDark ? 'rgba(134, 188, 232, 0.18)' : 'transparent',
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    circleControlMuted: {
+      backgroundColor: colors.errorRed,
+      borderColor: 'transparent',
+    },
+    endCallCircle: {
+      width: 56,
+      height: 56,
+      borderRadius: 28,
+      backgroundColor: isDark ? colors.ctaBg : colors.white,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    modalCard: {
+      backgroundColor: colors.surface3,
+      borderRadius: RADII.xl,
+      padding: SPACING.xl,
+      gap: SPACING.md,
+      ...(isDark
+        ? {borderWidth: 1, borderColor: 'rgba(155, 194, 229, 0.22)'}
+        : SHADOWS.elevated),
+    },
+    modalHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+    },
+    modalTitle: {
+      ...TYPOGRAPHY.screenHeader,
+      fontFamily: FONT_FAMILIES.title,
+      fontSize: 20,
+      color: colors.textPrimary,
+    },
+    modalCloseBtn: {
+      width: 34,
+      height: 34,
+      borderRadius: 17,
+      backgroundColor: colors.tonalNeutral,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    modalHint: {
+      ...TYPOGRAPHY.caption,
+      fontFamily: FONT_FAMILIES.body,
+      color: colors.textSecondary,
+      lineHeight: 18,
+    },
+    urlInput: {
+      borderWidth: 1,
+      borderColor: colors.hairlineStrong,
+      borderRadius: RADII.md,
+      paddingHorizontal: SPACING.md,
+      paddingVertical: 10,
+      fontFamily: FONT_FAMILIES.body,
+      fontSize: 14,
+      color: colors.textPrimary,
+    },
+    urlError: {
+      ...TYPOGRAPHY.caption,
+      color: colors.errorRed,
+    },
+    saveUrlBtn: {
+      backgroundColor: voiceAccent,
+      borderRadius: RADII.full,
+      paddingVertical: SPACING.md,
+      alignItems: 'center',
+    },
+    saveUrlBtnText: {
+      ...TYPOGRAPHY.primaryButton,
+      fontFamily: FONT_FAMILIES.title,
+      color: voiceOnFill,
+    },
+  });
+};

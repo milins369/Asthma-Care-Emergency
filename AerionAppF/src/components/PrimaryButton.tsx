@@ -1,4 +1,4 @@
-import React from 'react';
+import React, {useMemo} from 'react';
 import {
   ActivityIndicator,
   StyleSheet,
@@ -7,7 +7,9 @@ import {
   type ViewStyle,
 } from 'react-native';
 import Animated from 'react-native-reanimated';
-import {COLORS, RADII, SPACING, TYPOGRAPHY, smoothFadeIn} from '../theme/theme';
+import {useTheme} from '../theme/ThemeContext';
+import type {ThemeColors} from '../theme/colors';
+import {RADII, SPACING, TYPOGRAPHY, smoothFadeIn} from '../theme/theme';
 import {AnimatedPressable} from './AnimatedPressable';
 
 export type ButtonVariant =
@@ -40,6 +42,8 @@ export function PrimaryButton({
   style,
   testID,
 }: PrimaryButtonProps) {
+  const {colors, isDark} = useTheme();
+  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const isDisabled = disabled || loading;
 
   const containerVariantStyle =
@@ -54,7 +58,19 @@ export function PrimaryButton({
             : styles.primaryContainer;
 
   const textColor =
-    variant === 'dark' || variant === 'danger' ? COLORS.white : COLORS.black;
+    variant === 'dark'
+      ? isDark
+        ? colors.ctaText
+        : '#FFFFFF'
+      : variant === 'danger'
+        ? colors.emergencyOnFill
+        : variant === 'primary'
+          ? isDark
+            ? colors.ctaText
+            : '#000000'
+          : variant === 'alert'
+            ? '#121417'
+            : colors.textPrimary;
   const isPrimaryAction = variant !== 'secondary';
 
   return (
@@ -78,6 +94,9 @@ export function PrimaryButton({
         </Animated.View>
       ) : (
         <Text
+          numberOfLines={1}
+          adjustsFontSizeToFit
+          minimumFontScale={0.85}
           style={[
             isPrimaryAction ? styles.primaryLabel : styles.secondaryLabel,
             {color: textColor},
@@ -89,49 +108,50 @@ export function PrimaryButton({
   );
 }
 
-const styles = StyleSheet.create({
-  base: {
-    minHeight: 54,
-    borderRadius: RADII.full,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: SPACING.xl,
-    paddingVertical: SPACING.md,
-  },
-  baseCompact: {
-    minHeight: 46,
-    paddingVertical: SPACING.sm + 2,
-  },
-  primaryContainer: {
-    backgroundColor: COLORS.primaryAccent,
-  },
-  darkContainer: {
-    backgroundColor: COLORS.black,
-  },
-  secondaryContainer: {
-    backgroundColor: COLORS.tonalNeutral,
-  },
-  alertContainer: {
-    backgroundColor: COLORS.warmAlert,
-  },
-  dangerContainer: {
-    backgroundColor: COLORS.emergencyRed,
-  },
-  disabled: {
-    opacity: 0.48,
-  },
-  primaryLabel: {
-    ...TYPOGRAPHY.primaryButton,
-    lineHeight: 19,
-    includeFontPadding: false,
-    textAlign: 'center',
-    textAlignVertical: 'center',
-  },
-  secondaryLabel: {
-    ...TYPOGRAPHY.button,
-    lineHeight: 19,
-    includeFontPadding: false,
-    textAlign: 'center',
-    textAlignVertical: 'center',
-  },
-});
+const createStyles = (colors: ThemeColors, isDark: boolean) =>
+  StyleSheet.create({
+    base: {
+      minHeight: 54,
+      borderRadius: RADII.full,
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingHorizontal: SPACING.xl,
+      paddingVertical: SPACING.md,
+    },
+    baseCompact: {
+      minHeight: 46,
+      paddingVertical: SPACING.sm + 2,
+    },
+    primaryContainer: {
+      backgroundColor: isDark ? colors.ctaBg : colors.primaryAccent,
+    },
+    darkContainer: {
+      backgroundColor: isDark ? colors.primaryAccent : '#000000',
+    },
+    secondaryContainer: {
+      backgroundColor: colors.tonalNeutral,
+    },
+    alertContainer: {
+      backgroundColor: colors.warmAlert,
+    },
+    dangerContainer: {
+      backgroundColor: colors.emergencyRed,
+    },
+    disabled: {
+      opacity: 0.48,
+    },
+    primaryLabel: {
+      ...TYPOGRAPHY.primaryButton,
+      lineHeight: 19,
+      includeFontPadding: false,
+      textAlign: 'center',
+      textAlignVertical: 'center',
+    },
+    secondaryLabel: {
+      ...TYPOGRAPHY.button,
+      lineHeight: 19,
+      includeFontPadding: false,
+      textAlign: 'center',
+      textAlignVertical: 'center',
+    },
+  });

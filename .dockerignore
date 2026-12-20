@@ -1,0 +1,17 @@
+.git
+.venv
+.env
+.env.*
+AerionAppF
+node_modules
+models
+data
+__pycache__
+*.pyc
+*.db
+*.apk
+*.log
+*.zip
+*.mp4
+*.ttf
+backend

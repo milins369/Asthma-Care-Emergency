@@ -1,7 +1,9 @@
 import {Bell, Home} from 'lucide-react-native';
 import React from 'react';
 import {Platform, StyleSheet, Text, View} from 'react-native';
-import {COLORS, RADII, SHADOWS, SPACING, TYPOGRAPHY} from '../theme/theme';
+import {RADII, SHADOWS, SPACING, TYPOGRAPHY} from '../theme/theme';
+import {useTheme} from '../theme/ThemeContext';
+import type {ThemeColors} from '../theme/colors';
 import {AnimatedPressable} from './AnimatedPressable';
 import {FrostedGlassLayer} from './FrostedGlassOverlay';
 import {PopBadge} from './MotionPrimitives';
@@ -20,6 +22,8 @@ export function CaretakerBottomBar({
   activeTab,
   onSelectTab,
 }: CaretakerBottomBarProps) {
+  const {colors, isDark} = useTheme();
+  const styles = React.useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const renderTab = (
     key: CaretakerTabKey,
     label: string,
@@ -40,7 +44,13 @@ export function CaretakerBottomBar({
         <PopBadge activeKey={isActive}>
           <Icon
             size={19}
-            color={isActive ? COLORS.black : COLORS.textSecondary}
+            color={
+              isActive
+                ? isDark
+                  ? '#1A1D21'
+                  : colors.black
+                : colors.textSecondary
+            }
             strokeWidth={isActive ? 2.2 : 1.75}
           />
         </PopBadge>
@@ -69,7 +79,7 @@ export function CaretakerBottomBar({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors, isDark: boolean) => StyleSheet.create({
   anchor: {
     position: 'absolute',
     bottom: Platform.OS === 'ios' ? 22 : 16,
@@ -83,12 +93,12 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     backgroundColor: 'transparent',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.85)',
+    borderColor: isDark ? colors.cardBorderSubtle : 'rgba(255, 255, 255, 0.85)',
     overflow: 'hidden',
     borderRadius: RADII.full,
     padding: 6,
     gap: SPACING.xs,
-    ...SHADOWS.floatingDock,
+    ...(isDark ? {} : SHADOWS.floatingDock),
   },
   tabPill: {
     flex: 1,
@@ -100,7 +110,7 @@ const styles = StyleSheet.create({
     borderRadius: RADII.full,
   },
   tabPillActive: {
-    backgroundColor: COLORS.primaryAccent,
+    backgroundColor: colors.primaryAccent,
   },
   tabLabel: {
     ...TYPOGRAPHY.caption,
@@ -108,9 +118,9 @@ const styles = StyleSheet.create({
     lineHeight: 16,
     includeFontPadding: false,
     textAlignVertical: 'center',
-    color: COLORS.textSecondary,
+    color: colors.textSecondary,
   },
   tabLabelActive: {
-    color: COLORS.black,
+    color: isDark ? '#1A1D21' : colors.black,
   },
 });

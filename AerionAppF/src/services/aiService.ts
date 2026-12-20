@@ -40,6 +40,16 @@ export interface VoiceStartResponse {
   auto_end_after_sec: number | null;
 }
 
+export interface DailyActivityStatusApiResponse {
+  saved: boolean;
+  duplicate?: boolean;
+  activity_id?: string;
+  activity_type: 'MEDICATION_DAILY_STATUS' | 'BREATHWORK_DAILY_STATUS';
+  completed: boolean;
+  date: string;
+  message?: string;
+}
+
 function assertSixDigitPatientId(patientId: string): string {
   const trimmed = patientId.trim();
   if (!isValidPatientUid(trimmed)) {
@@ -346,6 +356,243 @@ export async function recordMedicationAdherenceApi(input: {
     throw new Error('Could not sync medication adherence.');
   }
   return (await res.json()) as {saved: boolean; eventbridge_called: boolean};
+}
+
+export async function saveDailyActivityStatusApi(input: {
+  patientId: string;
+  activityType: 'MEDICATION_DAILY_STATUS' | 'BREATHWORK_DAILY_STATUS';
+  date: string;
+  completed: boolean;
+}): Promise<DailyActivityStatusApiResponse> {
+  const patient_id = assertSixDigitPatientId(input.patientId);
+  const baseUrl = await getAiBackendBaseUrl();
+
+  const res = await fetchWithTimeout(
+    `${baseUrl}/activities/daily-status`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({
+        patient_id,
+        activity_type: input.activityType,
+        date: input.date,
+        completed: input.completed,
+      }),
+    },
+    HEALTH_TIMEOUT_MS + 4000,
+  );
+
+  if (!res.ok) {
+    const detail = await readErrorDetail(
+      res,
+      'Could not save daily activity status.',
+    );
+    throw new Error(detail);
+  }
+
+  return (await res.json()) as DailyActivityStatusApiResponse;
+}
+
+export interface VoiceQuotaResponse {
+  patient_id: string;
+  date: string;
+  used: number;
+  limit: number;
+  remaining: number;
+  allowed: boolean;
+}
+
+export async function getVoiceQuotaApi(
+  patientId: string,
+): Promise<VoiceQuotaResponse> {
+  const patient_id = assertSixDigitPatientId(patientId);
+  const baseUrl = await getAiBackendBaseUrl();
+  const res = await fetchWithTimeout(
+    `${baseUrl}/voice/quota/${encodeURIComponent(patient_id)}`,
+    {method: 'GET', headers: {Accept: 'application/json'}},
+    HEALTH_TIMEOUT_MS,
+  );
+  if (!res.ok) {
+    throw new Error('Could not check voice session availability.');
+  }
+  return (await res.json()) as VoiceQuotaResponse;
+}
+
+export interface AiReportRecordedStats {
+  chatbot_questions_count: number;
+  voice_sessions_count: number;
+  wearable_alerts_count: number;
+  include_watch_section?: boolean;
+  breathwork_completed_today: boolean;
+  all_medications_on_time: boolean;
+  medications_completed_count: number;
+  medications_total_count: number;
+  aqi_readings_count: number;
+  activities_table_ok: boolean;
+  wearable_table_ok: boolean;
+}
+
+export interface AiReportContent {
+  greeting_and_celebration: string;
+  overall_summary: string;
+  triggers_snapshot: string;
+  medication_adherence: string;
+  breathwork_activity: string;
+  chatbot_questions_summary: string;
+  voice_checkin_summary: string;
+  vitals_and_thresholds: string;
+  aqi_exposure: string;
+  positive_achievements: string[];
+  gentle_opportunities: string[];
+  lifestyle_suggestions: string[];
+  motivation_message: string;
+  recorded_stats?: AiReportRecordedStats;
+}
+
+export interface AiReportApiResponse {
+  has_report: boolean;
+  already_generated_within_24h?: boolean;
+  patient_id: string;
+  language?: 'en' | 'hi';
+  generated_at: string | null;
+  next_available_at: string | null;
+  cooldown_active: boolean;
+  remaining_seconds: number;
+  model_used?: string;
+  report: AiReportContent | null;
+  reports?: {en: AiReportContent; hi: AiReportContent};
+}
+
+export async function getLatestReportApi(
+  patientId: string,
+): Promise<AiReportApiResponse> {
+  const patient_id = assertSixDigitPatientId(patientId);
+  const baseUrl = await getAiBackendBaseUrl();
+  const res = await fetchWithTimeout(
+    `${baseUrl}/report/${encodeURIComponent(patient_id)}`,
+    {method: 'GET', headers: {Accept: 'application/json'}},
+    HEALTH_TIMEOUT_MS + 4000,
+  );
+  if (!res.ok) {
+    const detail = await readErrorDetail(res, 'Could not load your report.');
+    throw new Error(detail);
+  }
+  return (await res.json()) as AiReportApiResponse;
+}
+
+export async function ensureHindiReportApi(input: {
+  patientId: string;
+  patientName?: string;
+  isCaregiver?: boolean;
+}): Promise<AiReportApiResponse> {
+  const patient_id = assertSixDigitPatientId(input.patientId);
+  const baseUrl = await getAiBackendBaseUrl();
+  const qs = `patient_name=${encodeURIComponent(input.patientName ?? '')}&is_caregiver=${input.isCaregiver ? 'true' : 'false'}`;
+  const res = await fetchWithTimeout(
+    `${baseUrl}/report/ensure-hindi/${encodeURIComponent(patient_id)}?${qs}`,
+    {
+      method: 'POST',
+      headers: {Accept: 'application/json'},
+    },
+    25_000,
+  );
+  if (!res.ok) {
+    const detail = await readErrorDetail(
+      res,
+      'Could not prepare the Hindi report right now.',
+    );
+    throw new Error(detail);
+  }
+  return (await res.json()) as AiReportApiResponse;
+}
+
+export async function generateReportApi(input: {
+  patientId: string;
+  language: 'en' | 'hi';
+  patientName?: string;
+  isCaregiver?: boolean;
+  wearableConnectedIn24h?: boolean;
+  triggers: string[];
+  medications: Array<{
+    id: string;
+    name: string;
+    dosageType: string;
+    time: string;
+    isEnabled: boolean;
+  }>;
+  localAdherence: Array<{
+    medicationName: string;
+    dosageType: string;
+    scheduledTime: string;
+    action: string;
+    onTime: boolean;
+    completedAt: string;
+  }>;
+  breathworkCompletedToday: boolean;
+  breathworkSessions24h: Array<{
+    completedAt: string;
+    durationMinutes: number;
+    language: string;
+    mode: string;
+  }>;
+  aqiReadings: Array<{
+    timestamp: string;
+    aqi: number;
+    category: string;
+    city: string;
+    state?: string;
+  }>;
+}): Promise<AiReportApiResponse> {
+  const patient_id = assertSixDigitPatientId(input.patientId);
+  const baseUrl = await getAiBackendBaseUrl();
+  const res = await fetchWithTimeout(
+    `${baseUrl}/report/generate`,
+    {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({
+        patient_id,
+        language: input.language,
+        patient_name: input.patientName ?? '',
+        is_caregiver: Boolean(input.isCaregiver),
+        wearable_connected_in_24h: Boolean(input.wearableConnectedIn24h),
+        triggers: input.triggers,
+        medications: input.medications.map(m => ({
+          id: m.id,
+          name: m.name,
+          dosage_type: m.dosageType,
+          time: m.time,
+          is_enabled: m.isEnabled,
+        })),
+        local_adherence: input.localAdherence.map(a => ({
+          medication_name: a.medicationName,
+          dosage_type: a.dosageType,
+          scheduled_time: a.scheduledTime,
+          action: a.action,
+          on_time: a.onTime,
+          completed_at: a.completedAt,
+        })),
+        breathwork_completed_today: input.breathworkCompletedToday,
+        breathwork_sessions_24h: input.breathworkSessions24h,
+        aqi_readings: input.aqiReadings,
+      }),
+    },
+    CHAT_TIMEOUT_MS,
+  );
+  if (!res.ok) {
+    const detail = await readErrorDetail(
+      res,
+      'Could not prepare your wellness report right now.',
+    );
+    throw new Error(detail);
+  }
+  return (await res.json()) as AiReportApiResponse;
 }
 
 export async function cancelVoiceSession(sessionId: string): Promise<void> {

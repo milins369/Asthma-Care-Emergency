@@ -226,12 +226,12 @@ export async function checkForegroundLocationPermission(): Promise<LocationPermi
         if (coarseGranted) {
           return 'granted';
         }
-        // OS Location is ON: never lock the user out — request permission silently only once if never prompted
+        // OS Location is ON, but runtime permission not granted yet — request cleanly once
         const promptedBefore = await hasPromptedPermissionBefore();
         if (!promptedBefore) {
-          return 'granted';
+          return 'needs-explanation';
         }
-        return 'granted';
+        return 'denied';
       } catch {
         return 'granted';
       }
@@ -487,6 +487,40 @@ function requestSinglePosition(
  * (still capped to approximate accuracy because only ACCESS_COARSE_LOCATION is declared)
  * when network provider is disabled on emulators/devices.
  */
+export async function getApproximateCoordinatesFromIp(): Promise<GeoCoordinates | null> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 4500);
+  try {
+    const res = await fetch('https://get.geojs.io/v1/ip/geo.json', {
+      method: 'GET',
+      headers: {Accept: 'application/json'},
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      return null;
+    }
+    const data = (await res.json()) as {
+      latitude?: string | number;
+      longitude?: string | number;
+    };
+    const lat = Number(data?.latitude);
+    const lon = Number(data?.longitude);
+    if (!Number.isFinite(lat) || !Number.isFinite(lon)) {
+      return null;
+    }
+    return {
+      latitude: lat,
+      longitude: lon,
+      accuracyMeters: 5000,
+      isApproximate: true,
+    };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function getDeviceCoordinates(
   options: {maximumAgeMs?: number} = {},
 ): Promise<GeoCoordinates> {
@@ -502,8 +536,8 @@ export async function getDeviceCoordinates(
     typeof options.maximumAgeMs === 'number' &&
     Number.isFinite(options.maximumAgeMs) &&
     options.maximumAgeMs >= 0
-      ? options.maximumAgeMs
-      : GEO_MAX_AGE_MS;
+      ? Math.max(options.maximumAgeMs, 10 * 60 * 1000)
+      : Math.max(GEO_MAX_AGE_MS, 10 * 60 * 1000);
 
   try {
     return await requestSinglePosition(client, {
@@ -517,11 +551,32 @@ export async function getDeviceCoordinates(
       isLocationServiceError(err) &&
       (err.code === 'timeout' || err.code === 'unavailable')
     ) {
+      // Fallback 1: native Android LocationManager (network/cell/passive provider works well indoors)
       try {
+        client.setRNConfiguration({
+          skipPermissionRequests: true,
+          authorizationLevel: 'whenInUse',
+          locationProvider: 'android',
+        });
+        return await requestSinglePosition(client, {
+          enableHighAccuracy: false,
+          timeout: GEO_POSITION_TIMEOUT_MS,
+          maximumAge: Math.max(maxAge, 30 * 60 * 1000),
+        });
+      } catch {
+        // Continue to high-accuracy / Play Services fallback
+      }
+      // Fallback 2: Play Services active request (capped to approximate by manifest)
+      try {
+        client.setRNConfiguration({
+          skipPermissionRequests: true,
+          authorizationLevel: 'whenInUse',
+          locationProvider: 'playServices',
+        });
         return await requestSinglePosition(client, {
           enableHighAccuracy: true,
           timeout: GEO_POSITION_TIMEOUT_MS + 2000,
-          maximumAge: maxAge,
+          maximumAge: Math.max(maxAge, 30 * 60 * 1000),
         });
       } catch (fallbackErr) {
         if (

@@ -1,5 +1,5 @@
 import {Eye, EyeOff} from 'lucide-react-native';
-import React, {useState} from 'react';
+import React, {useMemo, useState} from 'react';
 import {
   StyleSheet,
   Text,
@@ -13,8 +13,9 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
+import {useTheme} from '../theme/ThemeContext';
+import type {ThemeColors} from '../theme/colors';
 import {
-  COLORS,
   FONT_FAMILIES,
   MOTION,
   RADII,
@@ -37,10 +38,6 @@ export interface FormInputProps extends TextInputProps {
   rightAdornment?: React.ReactNode;
 }
 
-/**
- * Borderless soft-tinted fluid pill/squircle input with animated #A8CFF0 focus highlight,
- * tactile eye reveal button, validation micro-shake, and clean inline error transitions.
- */
 export function FormInput({
   label,
   error,
@@ -53,6 +50,8 @@ export function FormInput({
   editable = true,
   ...rest
 }: FormInputProps) {
+  const {colors, isDark} = useTheme();
+  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const reduceMotion = useReducedMotion();
   const [focused, setFocused] = useState(false);
   const [hidden, setHidden] = useState(isPassword);
@@ -64,12 +63,14 @@ export function FormInput({
   }));
 
   const pillBackground = error
-    ? COLORS.errorSurface
+    ? colors.errorSurface
     : !editable
       ? 'rgba(186, 186, 186, 0.09)'
       : focused
-        ? COLORS.tonalBlue
-        : COLORS.tonalNeutral;
+        ? colors.tonalBlue
+        : isDark
+          ? colors.surface1
+          : colors.tonalNeutral;
 
   return (
     <View style={[styles.wrapper, compact && styles.wrapperCompact]}>
@@ -83,13 +84,25 @@ export function FormInput({
         {label}
       </Text>
       <ValidationShakeView triggerKey={error ?? null}>
-        <View style={[styles.pillContainer, {backgroundColor: pillBackground}]}>
+        <View
+          style={[
+            styles.pillContainer,
+            {
+              backgroundColor: pillBackground,
+              borderWidth: isDark ? 1 : 0,
+              borderColor: error
+                ? colors.emergencyBorder
+                : focused
+                  ? colors.softBlueBorder
+                  : colors.cardBorderSubtle,
+            },
+          ]}>
           <View style={[styles.inputRow, compact && styles.inputRowCompact]}>
             <TextInput
               {...rest}
               editable={editable}
               secureTextEntry={isPassword ? hidden : rest.secureTextEntry}
-              placeholderTextColor={COLORS.textMuted}
+              placeholderTextColor={colors.textMuted}
               onFocus={e => {
                 setFocused(true);
                 focusProgress.value = reduceMotion
@@ -117,9 +130,9 @@ export function FormInput({
                 accessibilityLabel={hidden ? 'Show password' : 'Hide password'}>
                 <PopBadge activeKey={hidden ? 'hidden' : 'visible'}>
                   {hidden ? (
-                    <Eye size={18} color={COLORS.textSecondary} />
+                    <Eye size={18} color={colors.textSecondary} />
                   ) : (
-                    <EyeOff size={18} color={COLORS.textSecondary} />
+                    <EyeOff size={18} color={colors.textSecondary} />
                   )}
                 </PopBadge>
               </AnimatedPressable>
@@ -152,79 +165,80 @@ export function FormInput({
 
 export const FluidInput = FormInput;
 
-const styles = StyleSheet.create({
-  wrapper: {
-    marginBottom: SPACING.lg,
-  },
-  wrapperCompact: {
-    marginBottom: SPACING.sm,
-  },
-  label: {
-    ...TYPOGRAPHY.label,
-    color: COLORS.textSecondary,
-    marginBottom: SPACING.xs + 2,
-    marginLeft: 4,
-  },
-  labelCompact: {
-    marginBottom: 4,
-  },
-  labelBold: {
-    fontFamily: FONT_FAMILIES.title,
-    fontSize: 14.5,
-    color: COLORS.black,
-  },
-  labelFocused: {
-    color: COLORS.black,
-  },
-  pillContainer: {
-    borderRadius: RADII.md,
-    overflow: 'hidden',
-  },
-  inputRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: SPACING.lg,
-    minHeight: 52,
-  },
-  inputRowCompact: {
-    minHeight: 44,
-    paddingHorizontal: SPACING.md + 4,
-  },
-  input: {
-    ...TYPOGRAPHY.body,
-    flex: 1,
-    color: COLORS.black,
-    paddingVertical: SPACING.sm,
-  },
-  inputCompact: {
-    paddingVertical: 7,
-    fontSize: 16,
-  },
-  toggleBtn: {
-    paddingLeft: SPACING.sm,
-    justifyContent: 'center',
-  },
-  focusLine: {
-    height: 2.5,
-    width: '100%',
-  },
-  accentLine: {
-    backgroundColor: COLORS.primaryAccent,
-  },
-  errorLine: {
-    backgroundColor: COLORS.errorRed,
-  },
-  errorText: {
-    ...TYPOGRAPHY.caption,
-    fontSize: 12,
-    color: COLORS.errorRed,
-    marginTop: 5,
-    marginLeft: 6,
-  },
-  helperText: {
-    ...TYPOGRAPHY.caption,
-    color: COLORS.textMuted,
-    marginTop: 5,
-    marginLeft: 6,
-  },
-});
+const createStyles = (colors: ThemeColors, _isDark: boolean) =>
+  StyleSheet.create({
+    wrapper: {
+      marginBottom: SPACING.lg,
+    },
+    wrapperCompact: {
+      marginBottom: SPACING.sm,
+    },
+    label: {
+      ...TYPOGRAPHY.label,
+      color: colors.textSecondary,
+      marginBottom: SPACING.xs + 2,
+      marginLeft: 4,
+    },
+    labelCompact: {
+      marginBottom: 4,
+    },
+    labelBold: {
+      fontFamily: FONT_FAMILIES.title,
+      fontSize: 14.5,
+      color: colors.textPrimary,
+    },
+    labelFocused: {
+      color: colors.textPrimary,
+    },
+    pillContainer: {
+      borderRadius: RADII.md,
+      overflow: 'hidden',
+    },
+    inputRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingHorizontal: SPACING.lg,
+      minHeight: 52,
+    },
+    inputRowCompact: {
+      minHeight: 44,
+      paddingHorizontal: SPACING.md + 4,
+    },
+    input: {
+      ...TYPOGRAPHY.body,
+      flex: 1,
+      color: colors.textPrimary,
+      paddingVertical: SPACING.sm,
+    },
+    inputCompact: {
+      paddingVertical: 7,
+      fontSize: 16,
+    },
+    toggleBtn: {
+      paddingLeft: SPACING.sm,
+      justifyContent: 'center',
+    },
+    focusLine: {
+      height: 2.5,
+      width: '100%',
+    },
+    accentLine: {
+      backgroundColor: colors.primaryAccent,
+    },
+    errorLine: {
+      backgroundColor: colors.errorRed,
+    },
+    errorText: {
+      ...TYPOGRAPHY.caption,
+      fontSize: 12,
+      color: colors.errorRed,
+      marginTop: 5,
+      marginLeft: 6,
+    },
+    helperText: {
+      ...TYPOGRAPHY.caption,
+      color: colors.textMuted,
+      marginTop: 5,
+      marginLeft: 6,
+    },
+  });

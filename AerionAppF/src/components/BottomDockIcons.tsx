@@ -1,5 +1,5 @@
 import React from 'react';
-import Svg, {Circle, Path, Rect} from 'react-native-svg';
+import Svg, {Circle, G, Path, Rect} from 'react-native-svg';
 import {COLORS} from '../theme/theme';
 
 export interface DockIconProps {
@@ -24,6 +24,7 @@ export function MedicineKitDockIcon({
       viewBox="0 0 32 32"
       fill="none"
       testID="dock-icon-medicine-kit">
+      <G transform="translate(1.16 1.07) scale(0.927)">
       <Path
         d="M11.2 9.8V6.4C11.2 5.3 12 4.6 13.1 4.6H18.9C20 4.6 20.8 5.3 20.8 6.4V9.8"
         stroke={color}
@@ -63,6 +64,7 @@ export function MedicineKitDockIcon({
         strokeLinecap="round"
         strokeLinejoin="round"
       />
+      </G>
     </Svg>
   );
 }
@@ -82,6 +84,7 @@ export function SmartwatchVitalsDockIcon({
       viewBox="0 0 32 32"
       fill="none"
       testID="dock-icon-smartwatch">
+      <G transform="translate(1.06 2.06) scale(0.871)">
       <Path
         d="M10.4 8.4C11.1 7 11.4 5.4 11.55 3.9C11.65 3.2 12.1 2.8 12.8 2.8H19.2C19.9 2.8 20.35 3.2 20.45 3.9C20.6 5.4 20.9 7 21.6 8.4"
         stroke={color}
@@ -139,6 +142,7 @@ export function SmartwatchVitalsDockIcon({
         strokeLinecap="round"
         strokeLinejoin="round"
       />
+      </G>
     </Svg>
   );
 }
@@ -158,6 +162,7 @@ export function HumanTriggersDockIcon({
       viewBox="0 0 32 32"
       fill="none"
       testID="dock-icon-human-triggers">
+      <G transform="translate(-0.04 1.17) scale(0.927)">
       <Path
         d="M20.2 3.6C25.1 3.6 27.8 6.8 27.7 11.4C27.6 13.3 26.8 14.7 27.1 16.2C28.4 18.9 29.4 22.4 29.2 28.4"
         stroke={color}
@@ -221,6 +226,7 @@ export function HumanTriggersDockIcon({
         strokeLinecap="round"
         strokeLinejoin="round"
       />
+      </G>
     </Svg>
   );
 }
@@ -240,6 +246,7 @@ export function ChatbotDockIcon({
       viewBox="0 0 32 32"
       fill="none"
       testID="dock-icon-chatbot">
+      <G transform="translate(0.98 1.59) scale(0.939)">
       <Circle cx="16" cy="5.1" r="2" stroke={color} strokeWidth={strokeWidth} />
       <Path
         d="M16 7.1V9.6"
@@ -303,6 +310,7 @@ export function ChatbotDockIcon({
         strokeWidth={strokeWidth}
         strokeLinecap="round"
       />
+      </G>
     </Svg>
   );
 }

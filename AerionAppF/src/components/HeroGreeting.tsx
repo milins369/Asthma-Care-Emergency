@@ -7,7 +7,9 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
-import {COLORS, SPACING, TYPOGRAPHY} from '../theme/theme';
+import {SPACING, TYPOGRAPHY} from '../theme/theme';
+import {useTheme} from '../theme/ThemeContext';
+import type {ThemeColors} from '../theme/colors';
 import {formatGreeting, getAdaptiveGreetingSize} from '../utils/greeting';
 
 export interface HeroGreetingProps {
@@ -27,6 +29,8 @@ export function HeroGreeting({
   style,
   testID,
 }: HeroGreetingProps) {
+  const {colors, isDark} = useTheme();
+  const styles = React.useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const {width} = useWindowDimensions();
   const [greetingText, setGreetingText] = useState(() =>
     formatGreeting(firstName),
@@ -69,10 +73,10 @@ export function HeroGreeting({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors, isDark: boolean) => StyleSheet.create({
   greetingText: {
     ...TYPOGRAPHY.heroDisplay,
     letterSpacing: -0.7,
-    color: COLORS.black,
+    color: colors.black,
   },
 });

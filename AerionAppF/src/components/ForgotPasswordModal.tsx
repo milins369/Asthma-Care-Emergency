@@ -14,7 +14,6 @@ import {
   verifyForgotPasswordWithDob,
 } from '../services/firebase';
 import {
-  COLORS,
   RADII,
   SHADOWS,
   SPACING,
@@ -22,6 +21,8 @@ import {
   smoothFadeIn,
   stepSlideEntry,
 } from '../theme/theme';
+import {useTheme} from '../theme/ThemeContext';
+import type {ThemeColors} from '../theme/colors';
 import {
   formatDisplayDate,
   isValidEmail,
@@ -57,6 +58,8 @@ export function ForgotPasswordModal({
   onSuccess,
   onClose,
 }: ForgotPasswordModalProps) {
+  const {colors, isDark} = useTheme();
+  const styles = React.useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const [step, setStep] = useState<ResetStep>('verify');
   const [email, setEmail] = useState(initialEmail);
   const [phone, setPhone] = useState(initialPhone);
@@ -214,7 +217,7 @@ export function ForgotPasswordModal({
                     {step === 'done' ? (
                       <CheckCircle2 size={24} color="#2E7D32" />
                     ) : (
-                      <KeyRound size={22} color={COLORS.black} />
+                      <KeyRound size={22} color={colors.black} />
                     )}
                   </View>
                 </PopBadge>
@@ -224,7 +227,7 @@ export function ForgotPasswordModal({
                   style={styles.closeBtn}
                   accessibilityRole="button"
                   accessibilityLabel="Close password reset">
-                  <X size={18} color={COLORS.black} />
+                  <X size={18} color={colors.black} />
                 </AnimatedPressable>
               </View>
 
@@ -284,7 +287,7 @@ export function ForgotPasswordModal({
                             ]}>
                             {dobIso ? formatDisplayDate(dobIso) : 'YYYY-MM-DD'}
                           </Text>
-                          <Calendar size={18} color={COLORS.textSecondary} />
+                          <Calendar size={18} color={colors.textSecondary} />
                         </AnimatedPressable>
                       </ValidationShakeView>
                       {dobErr ? (
@@ -430,7 +433,7 @@ export function ForgotPasswordModal({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors, isDark: boolean) => StyleSheet.create({
   keyboardWrap: {
     flex: 1,
     justifyContent: 'center',
@@ -440,12 +443,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   card: {
-    backgroundColor: 'rgba(255, 255, 255, 0.95)',
+    backgroundColor: isDark ? colors.surface3 : 'rgba(255, 255, 255, 0.95)',
     borderWidth: 1,
-    borderColor: 'rgba(168, 207, 240, 0.45)',
+    borderColor: isDark ? colors.modalBorderSubtle : 'rgba(168, 207, 240, 0.45)',
     borderRadius: RADII.xl,
     padding: SPACING.xl,
-    ...SHADOWS.elevated,
+    ...(isDark ? {} : SHADOWS.elevated),
   },
   headerRow: {
     flexDirection: 'row',
@@ -457,7 +460,7 @@ const styles = StyleSheet.create({
     width: 46,
     height: 46,
     borderRadius: 23,
-    backgroundColor: COLORS.tonalBlue,
+    backgroundColor: colors.tonalBlue,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -468,19 +471,20 @@ const styles = StyleSheet.create({
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: COLORS.tonalNeutral,
+    backgroundColor: colors.tonalNeutral,
     alignItems: 'center',
     justifyContent: 'center',
   },
   title: {
     ...TYPOGRAPHY.sectionTitle,
+    color: colors.textPrimary,
     fontSize: 21,
     marginBottom: SPACING.md,
   },
   subtitle: {
     ...TYPOGRAPHY.body,
     fontSize: 14,
-    color: COLORS.textSecondary,
+    color: colors.textSecondary,
     lineHeight: 20,
     marginBottom: SPACING.lg,
   },
@@ -489,7 +493,7 @@ const styles = StyleSheet.create({
   },
   dobLabel: {
     ...TYPOGRAPHY.label,
-    color: COLORS.textSecondary,
+    color: colors.textSecondary,
     marginBottom: 6,
     marginLeft: 4,
   },
@@ -500,28 +504,28 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: COLORS.tonalNeutral,
+    backgroundColor: colors.tonalNeutral,
   },
   dobPillError: {
-    backgroundColor: COLORS.errorSurface,
+    backgroundColor: colors.errorSurface,
   },
   dobValue: {
     ...TYPOGRAPHY.body,
-    color: COLORS.black,
+    color: colors.black,
   },
   dobPlaceholder: {
-    color: COLORS.textMuted,
+    color: colors.textMuted,
   },
   dobErrorText: {
     ...TYPOGRAPHY.caption,
     fontSize: 12,
-    color: COLORS.errorRed,
+    color: colors.errorRed,
     marginTop: 5,
     marginLeft: 6,
   },
   generalError: {
     ...TYPOGRAPHY.caption,
-    color: COLORS.errorRed,
+    color: colors.errorRed,
     marginBottom: SPACING.md,
   },
   actionRow: {

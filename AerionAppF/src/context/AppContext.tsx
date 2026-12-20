@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, {
   createContext,
   useCallback,
@@ -9,6 +10,7 @@ import React, {
 } from 'react';
 import {AppState, type AppStateStatus} from 'react-native';
 import {isFirebaseConfigured} from '../config/firebaseConfig';
+import {recordAqiHistoryEntry} from '../services/reportHistoryService';
 import {
   applyPendingActionsToMedications,
   cancelAllMedicationAlarms,
@@ -44,6 +46,7 @@ import {
   FOREGROUND_LOCATION_CHECK_INTERVAL_MS,
   isLocationServiceError,
   checkForegroundLocationPermission,
+  getApproximateCoordinatesFromIp,
   getDeviceCoordinates,
   isLocationPermissionPromptInFlight,
   requestForegroundLocationPermission,
@@ -112,6 +115,7 @@ interface AppContextValue {
 const AppContext = createContext<AppContextValue | undefined>(undefined);
 
 const MIN_FOREGROUND_RESUME_GAP_MS = 30_000;
+const CACHED_PATIENT_STORAGE_KEY = '@aerion:cached_patient_v1';
 
 export function AppProvider({
   children,
@@ -329,14 +333,39 @@ export function AppProvider({
       try {
         const storedSession = await getActiveSession();
         if (storedSession && mounted) {
-          const loadedPatient = await getPatientProfile(storedSession.authUid);
-          if (loadedPatient && mounted) {
-            setSession(storedSession);
-            setPatient(loadedPatient);
+          // Immediately keep the user signed in from local cache so offline/slow launches
+          // never bounce back to Patient Login / Caregiver Login.
+          setSession(storedSession);
+          try {
+            const rawPatient = await AsyncStorage.getItem(
+              CACHED_PATIENT_STORAGE_KEY,
+            );
+            if (rawPatient && mounted) {
+              const cached = JSON.parse(rawPatient) as PatientProfile;
+              if (cached && cached.authUid === storedSession.authUid) {
+                setPatient(cached);
+              }
+            }
+          } catch {
+            // Non-fatal cache read
+          }
+
+          // Mark app ready immediately if we already have cached profile, then refresh in background
+          try {
+            const loadedPatient = await getPatientProfile(storedSession.authUid);
+            if (loadedPatient && mounted) {
+              setPatient(loadedPatient);
+              AsyncStorage.setItem(
+                CACHED_PATIENT_STORAGE_KEY,
+                JSON.stringify(loadedPatient),
+              ).catch(() => {});
+            }
+          } catch {
+            // Preserve storedSession and cached patient on transient network/Firestore errors
           }
         }
       } catch {
-        // Start clean at splash/role selection if stored session could not load
+        // Start clean at splash/role selection only if reading stored session itself failed
       } finally {
         if (mounted) {
           setIsReady(true);
@@ -348,6 +377,26 @@ export function AppProvider({
       mounted = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (session?.authUid && patient && patient.authUid === session.authUid) {
+      AsyncStorage.setItem(
+        CACHED_PATIENT_STORAGE_KEY,
+        JSON.stringify(patient),
+      ).catch(() => {});
+    }
+  }, [session?.authUid, patient]);
+
+  useEffect(() => {
+    if (currentAqi && Number.isFinite(currentAqi.aqi)) {
+      recordAqiHistoryEntry({
+        aqi: currentAqi.aqi,
+        category: currentAqi.advisory?.category ?? '',
+        city: currentAqi.location?.city ?? '',
+        state: currentAqi.location?.state ?? '',
+      }).catch(() => {});
+    }
+  }, [currentAqi]);
 
   useEffect(() => {
     if (!isReady) {
@@ -418,9 +467,37 @@ export function AppProvider({
     (nextReading: AqiReading | null, nextError: string | null) => {
       setCurrentAqi(nextReading);
       setAqiError(nextError);
+      if (nextReading && Number.isFinite(nextReading.aqi)) {
+        AsyncStorage.setItem(
+          '@aerion/cached_aqi_v1',
+          JSON.stringify(nextReading),
+        ).catch(() => {});
+      }
     },
     [],
   );
+
+  // Hydrate last valid AQI snapshot immediately on app launch so the card is never blank
+  useEffect(() => {
+    let alive = true;
+    AsyncStorage.getItem('@aerion/cached_aqi_v1')
+      .then(raw => {
+        if (!alive || !raw) {
+          return;
+        }
+        const parsed = JSON.parse(raw) as AqiReading;
+        if (parsed && Number.isFinite(parsed.aqi) && !currentAqiRef.current) {
+          setCurrentAqi(parsed);
+          if (parsed.location && !detectedLocationRef.current) {
+            setDetectedLocation(parsed.location);
+          }
+        }
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   const handleFailedRefreshForSameArea = useCallback((err: unknown) => {
     const msg =
@@ -519,10 +596,10 @@ export function AppProvider({
         } catch (err) {
           if (isLocationServiceError(err)) {
             setLocationError(err.message);
-            // Do NOT downgrade granted OS permission on transient indoor GPS / services hiccups;
-            // only re-gate when OS permission itself is genuinely revoked.
             if (err.code === 'permission-blocked') {
               setLocationPermission('blocked');
+              setLoadingLocation(false);
+              return;
             }
           } else {
             setLocationError(
@@ -530,15 +607,79 @@ export function AppProvider({
             );
           }
 
-          const staleCopy = currentAqiRef.current
-            ? {
-                ...currentAqiRef.current,
-                source: 'fallback' as const,
-                freshness: 'stale' as const,
-              }
-            : null;
-          setCurrentAqi(staleCopy);
+          // Fallback when indoor GPS/PlayServices times out while location permission is granted:
+          // keep showing real local AQI via approximate IP coordinates or saved city instead of blanking out!
           setLoadingLocation(false);
+          setLoadingAqi(true);
+          try {
+            const ipCoords = await getApproximateCoordinatesFromIp();
+            if (ipCoords) {
+              let ipGeoLoc: LocationData | null = null;
+              try {
+                ipGeoLoc = await reverseGeocodeCoordinates(ipCoords);
+              } catch {
+                ipGeoLoc = null;
+              }
+              const targetLoc = ipGeoLoc ??
+                detectedLocationRef.current ??
+                patientRef.current?.currentLocation ?? {
+                  country: '',
+                  state: '',
+                  city: '',
+                };
+              const ipReading = await fetchAqiForCoordinates(
+                ipCoords,
+                targetLoc,
+                {resolveNearestAreaLabel: false},
+              );
+              const finalIpLoc: LocationData = {
+                ...(ipGeoLoc ?? targetLoc),
+                ...(ipReading.stationId ? {stationId: ipReading.stationId} : {}),
+                city:
+                  (ipGeoLoc ?? targetLoc).city ||
+                  formatAreaLabelFromStation(
+                    ipReading.stationName,
+                    targetLoc.country,
+                    targetLoc.state,
+                  ) ||
+                  'Current Area',
+              };
+              setDetectedLocation(finalIpLoc);
+              applyReadingSafely(
+                {...ipReading, location: finalIpLoc},
+                null,
+              );
+              setLocationError(null);
+              setLoadingAqi(false);
+              return;
+            }
+          } catch {
+            // Continue to saved profile city fallback
+          }
+
+          const savedCity =
+            detectedLocationRef.current ?? patientRef.current?.currentLocation;
+          if (savedCity?.city?.trim()) {
+            try {
+              const cityReading = await fetchAqiForLocation(savedCity);
+              applyReadingSafely(cityReading, null);
+              setLocationError(null);
+              setLoadingAqi(false);
+              return;
+            } catch {
+              // Keep existing cached reading below
+            }
+          }
+          setLoadingAqi(false);
+
+          if (currentAqiRef.current) {
+            setCurrentAqi({
+              ...currentAqiRef.current,
+              source: 'fallback' as const,
+              freshness: 'stale' as const,
+            });
+          }
+          setLoadingAqi(false);
           return;
         }
         setLoadingLocation(false);
@@ -1098,6 +1239,7 @@ export function AppProvider({
     await cancelAllMedicationAlarms().catch(() => {});
     lastAlarmSyncSignatureRef.current = '__cleared__';
     await logoutSession();
+    await AsyncStorage.removeItem(CACHED_PATIENT_STORAGE_KEY).catch(() => {});
     lastCoordsRef.current = null;
     lastFetchedAqiCoordsRef.current = null;
     lastFetchedAqiAtMsRef.current = null;

@@ -1,8 +1,10 @@
-import React from 'react';
+import React, {useMemo} from 'react';
 import {ActivityIndicator, StyleSheet, Text, View} from 'react-native';
 import Animated from 'react-native-reanimated';
 import Svg, {Path} from 'react-native-svg';
-import {COLORS, RADII, SPACING, TYPOGRAPHY, smoothFadeIn} from '../theme/theme';
+import {useTheme} from '../theme/ThemeContext';
+import type {ThemeColors} from '../theme/colors';
+import {RADII, SPACING, TYPOGRAPHY, smoothFadeIn} from '../theme/theme';
 import {AnimatedPressable} from './AnimatedPressable';
 
 export interface GoogleContinueButtonProps {
@@ -35,15 +37,14 @@ function GoogleBrandMark() {
   );
 }
 
-/**
- * Clean pill CTA for Google Authentication matching Aerion's anti-boxy design.
- */
 export function GoogleContinueButton({
   onPress,
   loading = false,
   disabled = false,
   testID = 'google-continue-btn',
 }: GoogleContinueButtonProps) {
+  const {colors, isDark} = useTheme();
+  const styles = useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const isDisabled = disabled || loading;
 
   return (
@@ -58,7 +59,7 @@ export function GoogleContinueButton({
       testID={testID}>
       {loading ? (
         <Animated.View entering={smoothFadeIn}>
-          <ActivityIndicator size="small" color={COLORS.black} />
+          <ActivityIndicator size="small" color={colors.textPrimary} />
         </Animated.View>
       ) : (
         <View style={styles.innerRow}>
@@ -70,28 +71,29 @@ export function GoogleContinueButton({
   );
 }
 
-const styles = StyleSheet.create({
-  button: {
-    minHeight: 54,
-    borderRadius: RADII.full,
-    backgroundColor: COLORS.white,
-    borderWidth: 1,
-    borderColor: COLORS.hairline,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: SPACING.xl,
-  },
-  disabled: {
-    opacity: 0.65,
-  },
-  innerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: SPACING.sm + 2,
-  },
-  label: {
-    ...TYPOGRAPHY.primaryButton,
-    color: COLORS.black,
-  },
-});
+const createStyles = (colors: ThemeColors, isDark: boolean) =>
+  StyleSheet.create({
+    button: {
+      minHeight: 54,
+      borderRadius: RADII.full,
+      backgroundColor: isDark ? colors.surface1 : '#FFFFFF',
+      borderWidth: 1,
+      borderColor: isDark ? 'rgba(255, 255, 255, 0.14)' : colors.hairline,
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingHorizontal: SPACING.xl,
+    },
+    disabled: {
+      opacity: 0.65,
+    },
+    innerRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: SPACING.sm + 2,
+    },
+    label: {
+      ...TYPOGRAPHY.primaryButton,
+      color: colors.textPrimary,
+    },
+  });

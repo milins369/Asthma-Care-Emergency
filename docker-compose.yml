@@ -1,0 +1,27 @@
+services:
+  aerion-api:
+    build: .
+    container_name: aerion-api
+    restart: unless-stopped
+    ports:
+      - "8020:8020"
+    env_file:
+      - .env
+    environment:
+      - ASTHMA_SOURCE=s3
+      - AERION_PRELOAD_VOICE=1
+      - WEARABLE_AWS_REGION=ap-southeast-2
+      - AERION_INTERNAL_DB=/app/data/aerion_internal.db
+      - OPENROUTER_API_KEY=${OPENROUTER_API_KEY:-}
+    volumes:
+      - ./data:/app/data
+      - ./models:/app/models
+      - "${USERPROFILE}/.aws:/root/.aws:ro"
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: aerion-cloudflared
+    restart: unless-stopped
+    depends_on:
+      - aerion-api
+    command: tunnel --no-autoupdate --url http://aerion-api:8020

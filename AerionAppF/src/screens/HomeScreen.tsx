@@ -49,7 +49,6 @@ import {DEMO_DEFAULT_LOCATION} from '../data/constants';
 import type {RootStackParamList} from '../navigation/types';
 import {fetchAqiForLocation} from '../services/aqiService';
 import {
-  COLORS,
   FONT_FAMILIES,
   MOTION,
   RADII,
@@ -64,6 +63,8 @@ import {
   staggeredEntry,
   useReducedMotion,
 } from '../theme/theme';
+import {useTheme} from '../theme/ThemeContext';
+import type {ThemeColors} from '../theme/colors';
 import type {AqiReading, LocationData} from '../types/models';
 import {resolveFirstName} from '../utils/validation';
 
@@ -85,7 +86,7 @@ const locationModalStyles = StyleSheet.create({
     flex: 1,
     fontFamily: 'AmazonEmber-Bold',
     fontSize: 12,
-    color: '#1A1C1E',
+    color: '#1A1D21',
   },
   retryBtn: {
     backgroundColor: '#FFFFFF',
@@ -96,11 +97,13 @@ const locationModalStyles = StyleSheet.create({
   retryBtnText: {
     fontFamily: 'AmazonEmber-Bold',
     fontSize: 12,
-    color: '#000000',
+    color: '#1A1D21',
   },
 });
 
 export function HomeScreen({navigation, route}: Props) {
+  const {colors, isDark} = useTheme();
+  const styles = React.useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const {
     patient,
     session,
@@ -300,7 +303,7 @@ export function HomeScreen({navigation, route}: Props) {
       <StatusBar
         translucent
         backgroundColor="transparent"
-        barStyle="dark-content"
+        barStyle={isDark ? 'light-content' : 'dark-content'}
       />
       <DrawerScaleContainer isDrawerOpen={drawerOpen}>
         <ScreenTransitionEntry
@@ -325,7 +328,7 @@ export function HomeScreen({navigation, route}: Props) {
                   refreshing={refreshing}
                   onRefresh={handlePullToRefresh}
                   progressViewOffset={contentTopPadding}
-                  tintColor={COLORS.black}
+                  tintColor={colors.black}
                 />
               }>
               <RNAnimated.View
@@ -382,7 +385,7 @@ export function HomeScreen({navigation, route}: Props) {
                   <Animated.View style={arrowStyle}>
                     <ArrowRight
                       size={18}
-                      color={COLORS.black}
+                      color={colors.black}
                       strokeWidth={2}
                     />
                   </Animated.View>
@@ -405,7 +408,7 @@ export function HomeScreen({navigation, route}: Props) {
 
                 <View style={styles.cityControlRow}>
                   <View style={styles.locationRow}>
-                    <MapPin size={16} color={COLORS.textSecondary} />
+                    <MapPin size={16} color={colors.textSecondary} />
                     <Text style={styles.currentLocationText}>
                       Current Location:{' '}
                       <Text style={styles.cityBold} testID="home-current-city">
@@ -427,7 +430,7 @@ export function HomeScreen({navigation, route}: Props) {
                     hitSlop={{top: 8, bottom: 8, left: 8, right: 8}}
                     testID="refresh-location-aqi-btn">
                     <SpinningIcon spinning={isBusyRefreshing}>
-                      <RefreshCw size={13} color={COLORS.black} />
+                      <RefreshCw size={13} color={colors.black} />
                     </SpinningIcon>
                     <Text style={styles.refreshChipText}>
                       {isBusyRefreshing ? 'Refreshing...' : 'Refresh'}
@@ -488,7 +491,7 @@ export function HomeScreen({navigation, route}: Props) {
                     </Text>
                   </View>
                   <Animated.View style={[styles.chevronCircle, chevronStyle]}>
-                    <ChevronDown size={18} color={COLORS.black} />
+                    <ChevronDown size={18} color={colors.black} />
                   </Animated.View>
                 </AnimatedPressable>
 
@@ -579,10 +582,10 @@ export function HomeScreen({navigation, route}: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors, isDark: boolean) => StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.white,
   },
   safeArea: {
     flex: 1,
@@ -603,14 +606,14 @@ const styles = StyleSheet.create({
   caretakerSessionBadge: {
     alignSelf: 'flex-start',
     marginTop: SPACING.sm,
-    backgroundColor: COLORS.tonalBlue,
+    backgroundColor: colors.tonalBlue,
     borderRadius: RADII.full,
     paddingHorizontal: SPACING.md,
     paddingVertical: 5,
   },
   caretakerSessionText: {
     ...TYPOGRAPHY.caption,
-    color: COLORS.black,
+    color: colors.black,
   },
   sectionBlock: {
     marginBottom: SPACING.xxl,
@@ -631,25 +634,25 @@ const styles = StyleSheet.create({
     paddingHorizontal: SPACING.md,
     paddingVertical: 6,
     borderRadius: RADII.full,
-    backgroundColor: COLORS.tonalNeutral,
+    backgroundColor: colors.tonalNeutral,
   },
   refreshChipText: {
     ...TYPOGRAPHY.caption,
     fontFamily: FONT_FAMILIES.title,
-    color: COLORS.black,
+    color: colors.black,
   },
   reportPillRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: COLORS.tonalBlue,
+    backgroundColor: colors.tonalBlue,
     borderRadius: RADII.full,
     paddingVertical: SPACING.md + 2,
     paddingHorizontal: SPACING.xl,
   },
   reportLinkText: {
     ...TYPOGRAPHY.cardTitle,
-    color: COLORS.black,
+    color: colors.black,
   },
   cityControlRow: {
     flexDirection: 'row',
@@ -667,24 +670,24 @@ const styles = StyleSheet.create({
   },
   currentLocationText: {
     ...TYPOGRAPHY.body,
-    color: COLORS.textSecondary,
+    color: colors.textSecondary,
     flexShrink: 1,
   },
   cityBold: {
     ...TYPOGRAPHY.cardTitle,
-    color: COLORS.black,
+    color: colors.black,
   },
   destinationPromptPill: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: COLORS.tonalNeutral,
+    backgroundColor: colors.tonalNeutral,
     borderRadius: RADII.squircle,
     paddingVertical: SPACING.lg,
     paddingHorizontal: SPACING.xl,
   },
   destinationPromptActive: {
-    backgroundColor: COLORS.tonalBlue,
+    backgroundColor: colors.tonalBlue,
   },
   destinationPromptLeft: {
     flex: 1,
@@ -692,17 +695,18 @@ const styles = StyleSheet.create({
   },
   destinationPromptTitle: {
     ...TYPOGRAPHY.cardTitle,
+    color: colors.textPrimary,
     marginBottom: 2,
   },
   destinationPromptSub: {
     ...TYPOGRAPHY.caption,
-    color: COLORS.textSecondary,
+    color: colors.textSecondary,
   },
   chevronCircle: {
     width: 34,
     height: 34,
     borderRadius: 17,
-    backgroundColor: 'rgba(255, 255, 255, 0.72)',
+    backgroundColor: isDark ? colors.surface2 : 'rgba(255, 255, 255, 0.72)',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -716,11 +720,11 @@ const styles = StyleSheet.create({
     marginTop: SPACING.md,
     paddingTop: SPACING.md,
     borderTopWidth: 1,
-    borderTopColor: COLORS.hairline,
+    borderTopColor: colors.hairline,
   },
   destinationCityHeader: {
     ...TYPOGRAPHY.label,
-    color: COLORS.textSecondary,
+    color: colors.textSecondary,
     marginBottom: 4,
   },
 });

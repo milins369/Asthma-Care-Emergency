@@ -33,7 +33,6 @@ import {DEMO_DEFAULT_LOCATION, RESPIRATORY_TRIGGERS} from '../data/constants';
 import {useAdaptiveKeyboardPadding} from '../hooks/useKeyboardInset';
 import type {RootStackParamList} from '../navigation/types';
 import {
-  COLORS,
   FONT_FAMILIES,
   RADII,
   SPACING,
@@ -45,6 +44,8 @@ import {
   stepSlideEntry,
   zoomPopEntry,
 } from '../theme/theme';
+import {useTheme} from '../theme/ThemeContext';
+import type {ThemeColors} from '../theme/colors';
 import type {LocationData} from '../types/models';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'CompleteProfile'>;
@@ -58,6 +59,8 @@ interface OnboardingErrors {
 }
 
 export function CompleteProfileScreen({navigation}: Props) {
+  const {colors, isDark} = useTheme();
+  const styles = React.useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const {patient, detectedLocation, submitOnboarding} = useApp();
   const {contentBottomPadding, onKeyboardContainerLayout} =
     useAdaptiveKeyboardPadding(SPACING.xxxl);
@@ -189,7 +192,7 @@ export function CompleteProfileScreen({navigation}: Props) {
 
   return (
     <SafeAreaView style={styles.safeArea}>
-      <StatusBar barStyle="dark-content" backgroundColor={COLORS.white} />
+      <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} backgroundColor={colors.white} />
       <AmbientCanvasBackground />
       <ScreenTransitionEntry
         duration={TRANSITION_MOTION.screenInDurationMs}
@@ -219,7 +222,7 @@ export function CompleteProfileScreen({navigation}: Props) {
                   <AppLogo
                     size={32}
                     borderWidth={1.5}
-                    borderColor={COLORS.primaryAccent}
+                    borderColor={colors.primaryAccent}
                   />
                 </HeroFloatDepth>
                 <BrandWordmark
@@ -363,7 +366,7 @@ export function CompleteProfileScreen({navigation}: Props) {
                           ]}>
                           {isResidencySame ? (
                             <Animated.View entering={zoomPopEntry(0)}>
-                              <Check size={14} color={COLORS.white} />
+                              <Check size={14} color={isDark ? '#1A1D21' : colors.white} />
                             </Animated.View>
                           ) : null}
                         </View>
@@ -393,7 +396,7 @@ export function CompleteProfileScreen({navigation}: Props) {
                           ]}>
                           {!isResidencySame ? (
                             <Animated.View entering={zoomPopEntry(0)}>
-                              <Check size={14} color={COLORS.white} />
+                              <Check size={14} color={isDark ? '#1A1D21' : colors.white} />
                             </Animated.View>
                           ) : null}
                         </View>
@@ -448,7 +451,7 @@ export function CompleteProfileScreen({navigation}: Props) {
                     onPress={handleBack}
                     style={styles.backPill}
                     testID="onboarding-back-btn">
-                    <ArrowLeft size={16} color={COLORS.black} />
+                    <ArrowLeft size={16} color={colors.black} />
                     <Text style={styles.backText}>Back</Text>
                   </AnimatedPressable>
                 ) : null}
@@ -480,10 +483,10 @@ export function CompleteProfileScreen({navigation}: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors, isDark: boolean) => StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.white,
   },
   flex: {
     flex: 1,
@@ -507,10 +510,11 @@ const styles = StyleSheet.create({
   },
   stepCounter: {
     ...TYPOGRAPHY.caption,
-    color: COLORS.textMuted,
+    color: colors.textMuted,
   },
   pageTitle: {
     ...TYPOGRAPHY.heroDisplay,
+    color: colors.textPrimary,
     fontSize: 30,
     lineHeight: 36,
   },
@@ -528,13 +532,14 @@ const styles = StyleSheet.create({
   },
   questionTitle: {
     ...TYPOGRAPHY.sectionTitle,
+    color: colors.textPrimary,
     fontSize: 20,
     lineHeight: 26,
     marginBottom: SPACING.xs,
   },
   questionHelper: {
     ...TYPOGRAPHY.caption,
-    color: COLORS.textSecondary,
+    color: colors.textSecondary,
     marginBottom: SPACING.lg,
   },
   pillCloud: {
@@ -552,13 +557,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: COLORS.tonalNeutral,
+    backgroundColor: colors.tonalNeutral,
     borderRadius: RADII.squircle,
     paddingVertical: SPACING.lg,
     paddingHorizontal: SPACING.xl,
   },
   choiceCardSelected: {
-    backgroundColor: COLORS.tonalBlue,
+    backgroundColor: colors.tonalBlue,
   },
   choiceTextCol: {
     flex: 1,
@@ -566,27 +571,28 @@ const styles = StyleSheet.create({
   },
   choiceTitle: {
     ...TYPOGRAPHY.sectionTitle,
+    color: colors.textPrimary,
     marginBottom: 3,
   },
   choiceSub: {
     ...TYPOGRAPHY.caption,
-    color: COLORS.textSecondary,
+    color: colors.textSecondary,
   },
   choiceCheck: {
     width: 24,
     height: 24,
     borderRadius: 12,
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.white,
     alignItems: 'center',
     justifyContent: 'center',
   },
   choiceCheckActive: {
-    backgroundColor: COLORS.black,
+    backgroundColor: colors.black,
   },
   inlineErrorText: {
     ...TYPOGRAPHY.caption,
     fontSize: 12,
-    color: COLORS.errorRed,
+    color: colors.errorRed,
     marginTop: 8,
     marginLeft: 6,
   },
@@ -604,12 +610,12 @@ const styles = StyleSheet.create({
     minHeight: 54,
     paddingHorizontal: SPACING.xl,
     borderRadius: RADII.full,
-    backgroundColor: COLORS.tonalNeutral,
+    backgroundColor: colors.tonalNeutral,
   },
   backText: {
     ...TYPOGRAPHY.primaryButton,
     fontFamily: FONT_FAMILIES.title,
-    color: COLORS.black,
+    color: colors.black,
   },
   flexAction: {
     flex: 1,

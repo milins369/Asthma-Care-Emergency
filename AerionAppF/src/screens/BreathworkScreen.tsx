@@ -32,10 +32,17 @@ import Svg, {
   RadialGradient,
   Stop,
 } from 'react-native-svg';
+import {useApp} from '../context/AppContext';
 import type {RootStackParamList} from '../navigation/types';
-import {playRawAudioCue, stopAudioPlayback} from '../services/voiceAudioService';
+import {saveDailyActivityStatusApi} from '../services/aiService';
 import {
-  COLORS,
+  getLocalYmd,
+  recordBreathworkCompletion,
+} from '../services/reportHistoryService';
+import {playRawAudioCue, stopAudioPlayback} from '../services/voiceAudioService';
+import {useTheme} from '../theme/ThemeContext';
+import type {ThemeColors} from '../theme/colors';
+import {
   FONT_FAMILIES,
   RADII,
   SPACING,
@@ -105,6 +112,13 @@ function formatRemaining(totalSeconds: number): string {
 }
 
 export function BreathworkScreen({navigation}: Props) {
+  const {colors, isDark} = useTheme();
+  const styles = React.useMemo(
+    () => createStyles(colors, isDark),
+    [colors, isDark],
+  );
+  const {patient, session} = useApp();
+  const patientUid = patient?.patientUid ?? session?.patientUid ?? '';
   const insets = useSafeAreaInsets();
 
   const [language, setLanguage] = useState<BreathLanguage>('en');
@@ -312,6 +326,19 @@ export function BreathworkScreen({navigation}: Props) {
       if (!cancelledRef.current && mountedRef.current) {
         setRemainingSeconds(0);
         setPhase('ended');
+        await recordBreathworkCompletion({
+          durationMinutes,
+          language,
+          mode,
+        }).catch(() => {});
+        if (patientUid) {
+          saveDailyActivityStatusApi({
+            patientId: patientUid,
+            activityType: 'BREATHWORK_DAILY_STATUS',
+            date: getLocalYmd(),
+            completed: true,
+          }).catch(() => {});
+        }
         await interruptibleSleep(1500);
         if (!cancelledRef.current && mountedRef.current) {
           navigation.goBack();
@@ -333,6 +360,7 @@ export function BreathworkScreen({navigation}: Props) {
     mode,
     navigation,
     orbScale,
+    patientUid,
     playCueAndWait,
   ]);
 
@@ -384,6 +412,12 @@ export function BreathworkScreen({navigation}: Props) {
         ? (StatusBar.currentHeight ?? 24) + 10
         : 18;
   const bottomPad = Math.max(insets.bottom, 18) + 18;
+  const breathInk = isDark ? colors.textPrimary : colors.white;
+  const breathOnFill = isDark ? colors.ctaText : colors.black;
+  const greenTop = isDark ? '#5CA87B' : MEDITATION_GREEN_TOP;
+  const greenMid = isDark ? colors.breathworkAccent : MEDITATION_GREEN;
+  const greenSoft = isDark ? '#B7E2C8' : MEDITATION_GREEN_SOFT;
+  const greenMist = isDark ? '#E6E8EB' : colors.white;
 
   return (
     <View style={styles.root}>
@@ -401,7 +435,7 @@ export function BreathworkScreen({navigation}: Props) {
           accessibilityRole="button"
           accessibilityLabel="Back"
           testID="breathwork-back-btn">
-          <ArrowLeft size={20} color={COLORS.white} strokeWidth={2} />
+          <ArrowLeft size={20} color={breathInk} strokeWidth={2} />
         </TouchableOpacity>
 
         <View style={styles.topCenter}>
@@ -429,22 +463,10 @@ export function BreathworkScreen({navigation}: Props) {
                 y1="0%"
                 x2="50%"
                 y2="100%">
-                <Stop
-                  offset="0%"
-                  stopColor={MEDITATION_GREEN_TOP}
-                  stopOpacity="1"
-                />
-                <Stop
-                  offset="48%"
-                  stopColor={MEDITATION_GREEN}
-                  stopOpacity="1"
-                />
-                <Stop
-                  offset="78%"
-                  stopColor={MEDITATION_GREEN_SOFT}
-                  stopOpacity="1"
-                />
-                <Stop offset="100%" stopColor={COLORS.white} stopOpacity="1" />
+                <Stop offset="0%" stopColor={greenTop} stopOpacity="1" />
+                <Stop offset="48%" stopColor={greenMid} stopOpacity="1" />
+                <Stop offset="78%" stopColor={greenSoft} stopOpacity="1" />
+                <Stop offset="100%" stopColor={greenMist} stopOpacity="1" />
               </SvgLinearGradient>
               <RadialGradient
                 id="aerionMeditationMist"
@@ -452,13 +474,9 @@ export function BreathworkScreen({navigation}: Props) {
                 cy="74%"
                 rx="54%"
                 ry="42%">
-                <Stop offset="0%" stopColor={COLORS.white} stopOpacity="0.96" />
-                <Stop offset="58%" stopColor="#E9FAF0" stopOpacity="0.65" />
-                <Stop
-                  offset="100%"
-                  stopColor={MEDITATION_GREEN}
-                  stopOpacity="0"
-                />
+                <Stop offset="0%" stopColor={greenMist} stopOpacity="0.92" />
+                <Stop offset="58%" stopColor={greenSoft} stopOpacity="0.60" />
+                <Stop offset="100%" stopColor={greenMid} stopOpacity="0" />
               </RadialGradient>
             </Defs>
             <Circle
@@ -597,9 +615,9 @@ export function BreathworkScreen({navigation}: Props) {
               accessibilityLabel={soundMuted ? 'Unmute voice cues' : 'Mute voice cues'}
               testID="breathwork-mute-toggle">
               {soundMuted ? (
-                <VolumeX size={20} color={COLORS.black} strokeWidth={2} />
+                <VolumeX size={20} color={breathOnFill} strokeWidth={2} />
               ) : (
-                <Volume2 size={20} color={COLORS.white} strokeWidth={2} />
+                <Volume2 size={20} color={breathInk} strokeWidth={2} />
               )}
               <Text
                 style={[
@@ -616,7 +634,7 @@ export function BreathworkScreen({navigation}: Props) {
               accessibilityRole="button"
               accessibilityLabel="End meditation session"
               testID="breathwork-end-btn">
-              <X size={25} color={COLORS.black} strokeWidth={2.4} />
+              <X size={25} color={breathOnFill} strokeWidth={2.4} />
             </TouchableOpacity>
           </>
         ) : (
@@ -627,7 +645,7 @@ export function BreathworkScreen({navigation}: Props) {
               accessibilityRole="button"
               accessibilityLabel="Initiate your session!"
               testID="breathwork-start-btn">
-              <Wind size={20} color={COLORS.black} strokeWidth={2.2} />
+              <Wind size={20} color={breathOnFill} strokeWidth={2.2} />
               <Text style={styles.startPillText}>Initiate your session!</Text>
             </TouchableOpacity>
 
@@ -636,7 +654,7 @@ export function BreathworkScreen({navigation}: Props) {
               style={styles.endCircle}
               accessibilityRole="button"
               accessibilityLabel="Close">
-              <X size={25} color={COLORS.black} strokeWidth={2.4} />
+              <X size={25} color={breathOnFill} strokeWidth={2.4} />
             </TouchableOpacity>
           </View>
         )}
@@ -645,182 +663,199 @@ export function BreathworkScreen({navigation}: Props) {
   );
 }
 
-const styles = StyleSheet.create({
-  root: {
-    flex: 1,
-    backgroundColor: COLORS.black,
-  },
-  topBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: SPACING.xl,
-  },
-  topCircleBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: 'rgba(255, 255, 255, 0.14)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  topRightSpacer: {
-    width: 44,
-    height: 44,
-  },
-  topCenter: {
-    flex: 1,
-    alignItems: 'center',
-    paddingHorizontal: SPACING.sm,
-  },
-  topTitle: {
-    fontFamily: FONT_FAMILIES.title,
-    fontSize: 17,
-    color: COLORS.white,
-    textAlign: 'center',
-  },
-  topTimer: {
-    fontFamily: FONT_FAMILIES.body,
-    fontSize: 12,
-    color: MEDITATION_GREEN,
-    marginTop: 2,
-    textAlign: 'center',
-  },
-  centerStage: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: SPACING.xl,
-    gap: SPACING.md,
-  },
-  orbWrap: {
-    width: ORB_SIZE,
-    height: ORB_SIZE,
-    borderRadius: ORB_SIZE / 2,
-    overflow: 'hidden',
-    backgroundColor: MEDITATION_GREEN,
-    marginBottom: SPACING.sm,
-  },
-  statusLabel: {
-    fontFamily: FONT_FAMILIES.title,
-    fontSize: 19,
-    color: COLORS.white,
-    textAlign: 'center',
-  },
-  optionsCard: {
-    width: '100%',
-    gap: SPACING.md,
-    marginTop: SPACING.xs,
-  },
-  optionGroup: {
-    gap: 6,
-  },
-  optionLabel: {
-    fontFamily: FONT_FAMILIES.body,
-    fontSize: 12.5,
-    color: 'rgba(255, 255, 255, 0.72)',
-    textAlign: 'center',
-  },
-  pillRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'center',
-    gap: SPACING.sm,
-  },
-  optionPill: {
-    paddingHorizontal: SPACING.md + 2,
-    paddingVertical: 9,
-    borderRadius: RADII.full,
-    backgroundColor: 'rgba(255, 255, 255, 0.14)',
-  },
-  optionPillActive: {
-    backgroundColor: MEDITATION_GREEN,
-  },
-  optionPillText: {
-    fontFamily: FONT_FAMILIES.body,
-    fontSize: 13.5,
-    color: COLORS.white,
-  },
-  optionPillTextActive: {
-    fontFamily: FONT_FAMILIES.title,
-    color: COLORS.black,
-  },
-  captionText: {
-    fontFamily: FONT_FAMILIES.body,
-    fontSize: 15,
-    lineHeight: 22,
-    color: 'rgba(255, 255, 255, 0.86)',
-    textAlign: 'center',
-    maxWidth: 320,
-  },
-  timerBadge: {
-    backgroundColor: MEDITATION_GREEN_TINT,
-    borderRadius: RADII.full,
-    paddingHorizontal: SPACING.lg,
-    paddingVertical: 8,
-    marginTop: SPACING.xs,
-  },
-  timerBadgeText: {
-    fontFamily: FONT_FAMILIES.title,
-    fontSize: 15,
-    color: MEDITATION_GREEN,
-  },
-  bottomBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: SPACING.xl,
-    gap: SPACING.md,
-  },
-  idleActionsRow: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: SPACING.md,
-  },
-  startPill: {
-    flex: 1,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: MEDITATION_GREEN,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: SPACING.sm,
-  },
-  startPillText: {
-    fontFamily: FONT_FAMILIES.title,
-    fontSize: 16,
-    color: COLORS.black,
-  },
-  speakerPill: {
-    flex: 1,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: 'rgba(255, 255, 255, 0.16)',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: SPACING.sm,
-    paddingHorizontal: SPACING.md,
-  },
-  speakerPillMuted: {
-    backgroundColor: COLORS.white,
-  },
-  speakerPillText: {
-    fontFamily: FONT_FAMILIES.body,
-    fontSize: 15,
-    color: COLORS.white,
-  },
-  speakerPillTextMuted: {
-    color: COLORS.black,
-  },
-  endCircle: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: COLORS.white,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-});
+const createStyles = (colors: ThemeColors, isDark: boolean) => {
+  const breathSurface = isDark ? colors.breathworkSurface : colors.black;
+  const breathSurfaceAlt = isDark ? '#1D3026' : 'rgba(255, 255, 255, 0.14)';
+  const breathAccent = isDark ? colors.breathworkAccent : MEDITATION_GREEN;
+  const breathGlow = isDark
+    ? 'rgba(122, 198, 152, 0.16)'
+    : MEDITATION_GREEN_TINT;
+  const breathInk = isDark ? colors.textPrimary : colors.white;
+  const breathOnFill = isDark ? colors.ctaText : colors.black;
+  return StyleSheet.create({
+    root: {
+      flex: 1,
+      backgroundColor: breathSurface,
+    },
+    topBar: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: SPACING.xl,
+    },
+    topCircleBtn: {
+      width: 44,
+      height: 44,
+      borderRadius: 22,
+      backgroundColor: breathSurfaceAlt,
+      borderWidth: isDark ? 1 : 0,
+      borderColor: isDark ? 'rgba(122, 198, 152, 0.22)' : 'transparent',
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    topRightSpacer: {
+      width: 44,
+      height: 44,
+    },
+    topCenter: {
+      flex: 1,
+      alignItems: 'center',
+      paddingHorizontal: SPACING.sm,
+    },
+    topTitle: {
+      fontFamily: FONT_FAMILIES.title,
+      fontSize: 17,
+      color: breathInk,
+      textAlign: 'center',
+    },
+    topTimer: {
+      fontFamily: FONT_FAMILIES.body,
+      fontSize: 12,
+      color: breathAccent,
+      marginTop: 2,
+      textAlign: 'center',
+    },
+    centerStage: {
+      flex: 1,
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingHorizontal: SPACING.xl,
+      gap: SPACING.md,
+    },
+    orbWrap: {
+      width: ORB_SIZE,
+      height: ORB_SIZE,
+      borderRadius: ORB_SIZE / 2,
+      overflow: 'hidden',
+      backgroundColor: breathAccent,
+      marginBottom: SPACING.sm,
+    },
+    statusLabel: {
+      fontFamily: FONT_FAMILIES.title,
+      fontSize: 19,
+      color: breathInk,
+      textAlign: 'center',
+    },
+    optionsCard: {
+      width: '100%',
+      gap: SPACING.md,
+      marginTop: SPACING.xs,
+    },
+    optionGroup: {
+      gap: 6,
+    },
+    optionLabel: {
+      fontFamily: FONT_FAMILIES.body,
+      fontSize: 12.5,
+      color: isDark ? colors.textSecondary : 'rgba(255, 255, 255, 0.72)',
+      textAlign: 'center',
+    },
+    pillRow: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      justifyContent: 'center',
+      gap: SPACING.sm,
+    },
+    optionPill: {
+      paddingHorizontal: SPACING.md + 2,
+      paddingVertical: 9,
+      borderRadius: RADII.full,
+      backgroundColor: breathSurfaceAlt,
+      borderWidth: isDark ? 1 : 0,
+      borderColor: isDark ? 'rgba(122, 198, 152, 0.16)' : 'transparent',
+    },
+    optionPillActive: {
+      backgroundColor: breathAccent,
+      borderColor: 'transparent',
+    },
+    optionPillText: {
+      fontFamily: FONT_FAMILIES.body,
+      fontSize: 13.5,
+      color: breathInk,
+    },
+    optionPillTextActive: {
+      fontFamily: FONT_FAMILIES.title,
+      color: breathOnFill,
+    },
+    captionText: {
+      fontFamily: FONT_FAMILIES.body,
+      fontSize: 15,
+      lineHeight: 22,
+      color: isDark ? colors.textSecondary : 'rgba(255, 255, 255, 0.86)',
+      textAlign: 'center',
+      maxWidth: 320,
+    },
+    timerBadge: {
+      backgroundColor: breathGlow,
+      borderRadius: RADII.full,
+      paddingHorizontal: SPACING.lg,
+      paddingVertical: 8,
+      marginTop: SPACING.xs,
+    },
+    timerBadgeText: {
+      fontFamily: FONT_FAMILIES.title,
+      fontSize: 15,
+      color: breathAccent,
+    },
+    bottomBar: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: SPACING.xl,
+      gap: SPACING.md,
+    },
+    idleActionsRow: {
+      flex: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: SPACING.md,
+    },
+    startPill: {
+      flex: 1,
+      height: 56,
+      borderRadius: 28,
+      backgroundColor: breathAccent,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: SPACING.sm,
+    },
+    startPillText: {
+      fontFamily: FONT_FAMILIES.title,
+      fontSize: 16,
+      color: breathOnFill,
+    },
+    speakerPill: {
+      flex: 1,
+      height: 56,
+      borderRadius: 28,
+      backgroundColor: breathSurfaceAlt,
+      borderWidth: isDark ? 1 : 0,
+      borderColor: isDark ? 'rgba(122, 198, 152, 0.20)' : 'transparent',
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: SPACING.sm,
+      paddingHorizontal: SPACING.md,
+    },
+    speakerPillMuted: {
+      backgroundColor: isDark ? colors.ctaBg : colors.white,
+    },
+    speakerPillText: {
+      fontFamily: FONT_FAMILIES.body,
+      fontSize: 15,
+      color: breathInk,
+    },
+    speakerPillTextMuted: {
+      color: breathOnFill,
+    },
+    endCircle: {
+      width: 56,
+      height: 56,
+      borderRadius: 28,
+      backgroundColor: isDark ? colors.ctaBg : colors.white,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+  });
+};

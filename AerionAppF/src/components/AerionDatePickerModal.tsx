@@ -12,7 +12,6 @@ import Animated, {
   withSpring,
 } from 'react-native-reanimated';
 import {
-  COLORS,
   FONT_FAMILIES,
   MOTION,
   RADII,
@@ -23,6 +22,8 @@ import {
   stepSlideEntry,
   useReducedMotion,
 } from '../theme/theme';
+import {useTheme} from '../theme/ThemeContext';
+import type {ThemeColors} from '../theme/colors';
 import {toIsoDateString} from '../utils/validation';
 import {AnimatedPressable} from './AnimatedPressable';
 import {PopBadge} from './MotionPrimitives';
@@ -71,6 +72,8 @@ export function AerionDatePickerModal({
   onConfirm,
   onClose,
 }: AerionDatePickerModalProps) {
+  const {colors, isDark} = useTheme();
+  const styles = React.useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const minDay = useMemo(() => startOfDay(minimumDate), [minimumDate]);
   const maxDay = useMemo(() => startOfDay(maximumDate), [maximumDate]);
 
@@ -205,7 +208,7 @@ export function AerionDatePickerModal({
             hitSlop={{top: 8, bottom: 8, left: 8, right: 8}}
             accessibilityRole="button"
             accessibilityLabel="Close calendar">
-            <X size={18} color={COLORS.black} />
+            <X size={18} color={colors.black} />
           </AnimatedPressable>
         </View>
 
@@ -225,7 +228,7 @@ export function AerionDatePickerModal({
               <Animated.View style={yearChevronStyle}>
                 <ChevronDown
                   size={16}
-                  color={yearMode ? COLORS.white : COLORS.black}
+                  color={yearMode ? colors.white : colors.black}
                 />
               </Animated.View>
             </AnimatedPressable>
@@ -237,14 +240,14 @@ export function AerionDatePickerModal({
                   disabled={!canGoPrevMonth}
                   style={[styles.arrowBtn, !canGoPrevMonth && styles.arrowDisabled]}
                   testID="calendar-prev-month">
-                  <ChevronLeft size={18} color={COLORS.black} />
+                  <ChevronLeft size={18} color={colors.black} />
                 </AnimatedPressable>
                 <AnimatedPressable
                   onPress={() => stepMonth(1)}
                   disabled={!canGoNextMonth}
                   style={[styles.arrowBtn, !canGoNextMonth && styles.arrowDisabled]}
                   testID="calendar-next-month">
-                  <ChevronRight size={18} color={COLORS.black} />
+                  <ChevronRight size={18} color={colors.black} />
                 </AnimatedPressable>
               </View>
             ) : null}
@@ -361,14 +364,14 @@ export function AerionDatePickerModal({
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors, isDark: boolean) => StyleSheet.create({
   sheetCard: {
-    backgroundColor: 'rgba(255, 255, 255, 0.94)',
+    backgroundColor: isDark ? colors.surface3 : 'rgba(255, 255, 255, 0.94)',
     borderWidth: 1,
     borderColor: 'rgba(168, 207, 240, 0.45)',
     borderRadius: RADII.xl,
     padding: SPACING.xl,
-    ...SHADOWS.elevated,
+    ...(isDark ? {} : SHADOWS.elevated),
   },
   headerRow: {
     flexDirection: 'row',
@@ -378,21 +381,21 @@ const styles = StyleSheet.create({
   },
   title: {
     ...TYPOGRAPHY.label,
-    color: COLORS.textSecondary,
+    color: colors.textSecondary,
     fontSize: 13,
   },
   selectedPreview: {
     ...TYPOGRAPHY.sectionTitle,
     fontFamily: FONT_FAMILIES.title,
     fontSize: 22,
-    color: COLORS.black,
+    color: colors.black,
     marginTop: 2,
   },
   closeBtn: {
     width: 34,
     height: 34,
     borderRadius: RADII.full,
-    backgroundColor: COLORS.tonalNeutral,
+    backgroundColor: colors.tonalNeutral,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -400,7 +403,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: COLORS.tonalBlue,
+    backgroundColor: colors.tonalBlue,
     borderRadius: RADII.lg,
     paddingHorizontal: SPACING.md,
     paddingVertical: SPACING.sm,
@@ -413,18 +416,18 @@ const styles = StyleSheet.create({
     paddingHorizontal: SPACING.md,
     paddingVertical: 6,
     borderRadius: RADII.full,
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.white,
   },
   yearPillActive: {
-    backgroundColor: COLORS.black,
+    backgroundColor: colors.black,
   },
   yearPillText: {
     ...TYPOGRAPHY.label,
     fontFamily: FONT_FAMILIES.title,
-    color: COLORS.black,
+    color: colors.black,
   },
   yearPillTextActive: {
-    color: COLORS.white,
+    color: isDark ? '#1A1D21' : colors.white,
   },
   navArrows: {
     flexDirection: 'row',
@@ -435,7 +438,7 @@ const styles = StyleSheet.create({
     width: 34,
     height: 34,
     borderRadius: RADII.full,
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.white,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -460,12 +463,12 @@ const styles = StyleSheet.create({
     width: '100%',
     height: 40,
     borderRadius: RADII.md,
-    backgroundColor: COLORS.tonalNeutral,
+    backgroundColor: colors.tonalNeutral,
     alignItems: 'center',
     justifyContent: 'center',
   },
   yearCellSelected: {
-    backgroundColor: COLORS.black,
+    backgroundColor: colors.black,
   },
   yearCellText: {
     fontFamily: FONT_FAMILIES.body,
@@ -474,10 +477,10 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
     textAlign: 'center',
     textAlignVertical: 'center',
-    color: COLORS.black,
+    color: colors.black,
   },
   yearCellTextSelected: {
-    color: COLORS.white,
+    color: isDark ? '#1A1D21' : colors.white,
     fontFamily: FONT_FAMILIES.title,
   },
   calendarBody: {
@@ -498,7 +501,7 @@ const styles = StyleSheet.create({
     lineHeight: 15,
     includeFontPadding: false,
     textAlign: 'center',
-    color: COLORS.textSecondary,
+    color: colors.textSecondary,
   },
   daysGrid: {
     flexDirection: 'row',
@@ -522,7 +525,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   dayCellSelected: {
-    backgroundColor: COLORS.black,
+    backgroundColor: colors.black,
   },
   dayCellDisabled: {
     opacity: 0.28,
@@ -534,14 +537,14 @@ const styles = StyleSheet.create({
     includeFontPadding: false,
     textAlign: 'center',
     textAlignVertical: 'center',
-    color: COLORS.black,
+    color: colors.black,
   },
   dayTextSelected: {
     fontFamily: FONT_FAMILIES.title,
-    color: COLORS.white,
+    color: isDark ? '#1A1D21' : colors.white,
   },
   dayTextDisabled: {
-    color: COLORS.textMuted,
+    color: colors.textMuted,
   },
   footerActions: {
     flexDirection: 'row',

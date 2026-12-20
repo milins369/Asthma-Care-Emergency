@@ -1,0 +1,37 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "ReadAndUpdateAerionKnowledgeBaseObject",
+      "Effect": "Allow",
+      "Action": [
+        "s3:GetObject",
+        "s3:PutObject"
+      ],
+      "Resource": "arn:aws:s3:::asthma-ai-agent-milin-2026/hello (1).md"
+    },
+    {
+      "Sid": "WriteAndReadAerionOptInQuestionEvents",
+      "Effect": "Allow",
+      "Action": [
+        "s3:GetObject",
+        "s3:PutObject"
+      ],
+      "Resource": "arn:aws:s3:::asthma-ai-agent-milin-2026/analytics/questions/*"
+    },
+    {
+      "Sid": "ListOnlyAerionQuestionAnalyticsPrefix",
+      "Effect": "Allow",
+      "Action": "s3:ListBucket",
+      "Resource": "arn:aws:s3:::asthma-ai-agent-milin-2026",
+      "Condition": {
+        "StringLike": {
+          "s3:prefix": [
+            "analytics/questions/",
+            "analytics/questions/*"
+          ]
+        }
+      }
+    }
+  ]
+}

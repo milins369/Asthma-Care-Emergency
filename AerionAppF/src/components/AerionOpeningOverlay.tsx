@@ -157,9 +157,9 @@ export function AerionOpeningOverlay() {
         bot: resolvedBot,
       });
 
-      const morphDuration = activeMode === 'home' ? 620 : 540;
-      const revealDelay = activeMode === 'home' ? 120 : 140;
-      const revealDuration = activeMode === 'home' ? 440 : 380;
+      const morphDuration = activeMode === 'home' ? 920 : 820;
+      const revealDelay = activeMode === 'home' ? 180 : 190;
+      const revealDuration = activeMode === 'home' ? 640 : 560;
 
       const animations: Animated.CompositeAnimation[] = [
         // Fade initial solid black veil once the overlapping circles take over

@@ -27,8 +27,9 @@ import {useAdaptiveKeyboardPadding} from '../hooks/useKeyboardInset';
 import type {RootStackParamList} from '../navigation/types';
 import {DEMO_SEED_CREDENTIALS, loginCaretaker} from '../services/firebase';
 import {HeroFloatDepth, ValidationShakeView} from '../components/MotionPrimitives';
+import {useTheme} from '../theme/ThemeContext';
+import type {ThemeColors} from '../theme/colors';
 import {
-  COLORS,
   RADII,
   SPACING,
   TYPOGRAPHY,
@@ -54,12 +55,26 @@ interface CaretakerLoginErrors extends NameFieldsErrorMap {
 }
 
 export function CaretakerLoginScreen({navigation}: Props) {
+  const {colors, isDark} = useTheme();
+  const styles = React.useMemo(
+    () => createStyles(colors, isDark),
+    [colors, isDark],
+  );
   const {setSessionAndPatient, isFirebaseLive, verifyLocationBeforeAuth} =
     useApp();
   const {contentTopPadding} = useHeaderMetrics();
   const {contentBottomPadding, onKeyboardContainerLayout} =
-    useAdaptiveKeyboardPadding(SPACING.xxxl);
+    useAdaptiveKeyboardPadding(SPACING.xxxl + 80);
   const scrollViewRef = useRef<ScrollView>(null);
+
+  const scrollToField = (yOffset: number) => {
+    setTimeout(() => {
+      scrollViewRef.current?.scrollTo({
+        y: Math.max(0, yOffset),
+        animated: true,
+      });
+    }, 140);
+  };
 
   const [firstName, setFirstName] = useState('');
   const [middleName, setMiddleName] = useState('');
@@ -149,11 +164,11 @@ export function CaretakerLoginScreen({navigation}: Props) {
       <StatusBar
         translucent
         backgroundColor="transparent"
-        barStyle="dark-content"
+        barStyle={isDark ? 'light-content' : 'dark-content'}
       />
       <AmbientCanvasBackground />
 
-      <ScreenTransitionEntry duration={300} translateYStart={8} scaleStart={0.96}>
+      <ScreenTransitionEntry duration={260} translateYStart={8} scaleStart={0.96}>
         <KeyboardAvoidingView
           style={styles.flex}
           onLayout={onKeyboardContainerLayout}
@@ -174,7 +189,7 @@ export function CaretakerLoginScreen({navigation}: Props) {
                 <AppLogo
                   size={88}
                   borderWidth={2}
-                  borderColor={COLORS.primaryAccent}
+                  borderColor={colors.primaryAccent}
                 />
               </HeroFloatDepth>
               <BrandWordmark
@@ -217,6 +232,7 @@ export function CaretakerLoginScreen({navigation}: Props) {
               label="Phone Number"
               placeholder="Your registered phone number"
               value={phone}
+              onFocus={() => scrollToField(280)}
               onChangeText={v => {
                 setPhone(v);
                 clearFieldError('phone');
@@ -230,6 +246,7 @@ export function CaretakerLoginScreen({navigation}: Props) {
               label="Email"
               placeholder="Your registered email"
               value={email}
+              onFocus={() => scrollToField(360)}
               onChangeText={v => {
                 setEmail(v);
                 clearFieldError('email');
@@ -245,6 +262,7 @@ export function CaretakerLoginScreen({navigation}: Props) {
               label="Patient Link Code"
               placeholder="e.g. K7@mP2#x9"
               value={linkCode}
+              onFocus={() => scrollToField(460)}
               onChangeText={v => {
                 setLinkCode(v.replace(/\s/g, '').slice(0, 16));
                 clearFieldError('linkCode');
@@ -307,54 +325,55 @@ export function CaretakerLoginScreen({navigation}: Props) {
   );
 }
 
-const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: COLORS.white,
-  },
-  flex: {
-    flex: 1,
-  },
-  scrollContent: {
-    paddingHorizontal: SPACING.xl,
-    paddingTop: SPACING.sm,
-    paddingBottom: SPACING.xxxl,
-  },
-  brandBlock: {
-    alignItems: 'center',
-    marginBottom: SPACING.lg,
-  },
-  brandNameWrap: {
-    marginTop: SPACING.md,
-  },
-  subtitle: {
-    ...TYPOGRAPHY.body,
-    color: COLORS.textSecondary,
-    textAlign: 'center',
-    marginTop: SPACING.xs,
-    maxWidth: 300,
-  },
-  generalErrorText: {
-    ...TYPOGRAPHY.caption,
-    fontSize: 12,
-    color: COLORS.errorRed,
-    marginBottom: SPACING.sm,
-    marginLeft: 6,
-  },
-  submitBtn: {
-    marginTop: SPACING.xs,
-  },
-  demoHelper: {
-    marginTop: SPACING.lg,
-    alignSelf: 'center',
-    paddingVertical: SPACING.sm + 2,
-    paddingHorizontal: SPACING.lg,
-    borderRadius: RADII.full,
-    backgroundColor: COLORS.tonalBlue,
-  },
-  demoHelperText: {
-    ...TYPOGRAPHY.caption,
-    color: COLORS.black,
-    textAlign: 'center',
-  },
-});
+const createStyles = (colors: ThemeColors, _isDark: boolean) =>
+  StyleSheet.create({
+    safeArea: {
+      flex: 1,
+      backgroundColor: colors.canvas,
+    },
+    flex: {
+      flex: 1,
+    },
+    scrollContent: {
+      paddingHorizontal: SPACING.xl,
+      paddingTop: SPACING.sm,
+      paddingBottom: SPACING.xxxl,
+    },
+    brandBlock: {
+      alignItems: 'center',
+      marginBottom: SPACING.lg,
+    },
+    brandNameWrap: {
+      marginTop: SPACING.md,
+    },
+    subtitle: {
+      ...TYPOGRAPHY.body,
+      color: colors.textSecondary,
+      textAlign: 'center',
+      marginTop: SPACING.xs,
+      maxWidth: 300,
+    },
+    generalErrorText: {
+      ...TYPOGRAPHY.caption,
+      fontSize: 12,
+      color: colors.errorRed,
+      marginBottom: SPACING.sm,
+      marginLeft: 6,
+    },
+    submitBtn: {
+      marginTop: SPACING.xs,
+    },
+    demoHelper: {
+      marginTop: SPACING.lg,
+      alignSelf: 'center',
+      paddingVertical: SPACING.sm + 2,
+      paddingHorizontal: SPACING.lg,
+      borderRadius: RADII.full,
+      backgroundColor: colors.tonalBlue,
+    },
+    demoHelperText: {
+      ...TYPOGRAPHY.caption,
+      color: colors.textPrimary,
+      textAlign: 'center',
+    },
+  });

@@ -1,10 +1,14 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import {NavigationContainer} from '@react-navigation/native';
+import {
+  DarkTheme,
+  DefaultTheme,
+  NavigationContainer,
+} from '@react-navigation/native';
 import {
   createNativeStackNavigator,
   type NativeStackNavigationOptions,
 } from '@react-navigation/native-stack';
-import React from 'react';
+import React, {useMemo} from 'react';
 import {AboutUsScreen} from '../screens/AboutUsScreen';
 import {AiVoiceCallScreen} from '../screens/AiVoiceCallScreen';
 import {BreathworkScreen} from '../screens/BreathworkScreen';
@@ -26,24 +30,25 @@ import {ProfileScreen} from '../screens/ProfileScreen';
 import {ReportScreen} from '../screens/ReportScreen';
 import {SplashRoleScreen} from '../screens/SplashRoleScreen';
 import {WearableScreen} from '../screens/WearableScreen';
-import {COLORS, TRANSITION_MOTION} from '../theme/theme';
+import {useTheme} from '../theme/ThemeContext';
+import {TRANSITION_MOTION} from '../theme/theme';
 import type {RootStackParamList} from './types';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
-const FADE_SCREEN_OPTIONS: NativeStackNavigationOptions = {
+const PILL_SCREEN_OPTIONS: NativeStackNavigationOptions = {
   animation: 'fade',
-  animationDuration: TRANSITION_MOTION.tabFadeDurationMs,
+  animationDuration: 180,
 };
 
 const ROOT_FADE_SCREEN_OPTIONS: NativeStackNavigationOptions = {
-  ...FADE_SCREEN_OPTIONS,
+  ...PILL_SCREEN_OPTIONS,
   gestureEnabled: false,
 };
 
 const ROOT_ENTRY_OPTIONS: NativeStackNavigationOptions = {
   animation: 'fade',
-  animationDuration: TRANSITION_MOTION.screenInDurationMs,
+  animationDuration: 220,
   gestureEnabled: false,
 };
 
@@ -59,8 +64,38 @@ const NON_CACHEABLE_ROUTES = new Set<string>([
 ]);
 
 export function AppNavigator() {
+  const {isDark, colors} = useTheme();
+  const navTheme = useMemo(
+    () =>
+      isDark
+        ? {
+            ...DarkTheme,
+            colors: {
+              ...DarkTheme.colors,
+              background: colors.canvas,
+              card: colors.surface1,
+              text: colors.textPrimary,
+              border: colors.hairline,
+              primary: colors.primaryAccent,
+            },
+          }
+        : {
+            ...DefaultTheme,
+            colors: {
+              ...DefaultTheme.colors,
+              background: colors.canvas,
+              card: colors.surface2,
+              text: colors.textPrimary,
+              border: colors.hairline,
+              primary: colors.primaryAccent,
+            },
+          },
+    [isDark, colors],
+  );
+
   return (
     <NavigationContainer
+      theme={navTheme}
       onStateChange={state => {
         const route = state?.routes?.[state.index ?? 0];
         if (route?.name && !NON_CACHEABLE_ROUTES.has(route.name)) {
@@ -78,10 +113,11 @@ export function AppNavigator() {
         screenOptions={{
           headerShown: false,
           animation: 'fade',
-          animationDuration: TRANSITION_MOTION.tabFadeDurationMs,
+          animationDuration: 120,
           animationTypeForReplace: 'pop',
           gestureEnabled: false,
-          contentStyle: {backgroundColor: COLORS.white},
+          freezeOnBlur: false,
+          contentStyle: {backgroundColor: colors.canvas},
         }}>
         <Stack.Screen
           name="SplashRole"
@@ -117,32 +153,32 @@ export function AppNavigator() {
         <Stack.Screen
           name="Medications"
           component={MedicationsScreen}
-          options={FADE_SCREEN_OPTIONS}
+          options={PILL_SCREEN_OPTIONS}
         />
         <Stack.Screen
           name="PlaceholderTab"
           component={PlaceholderTabScreen}
-          options={FADE_SCREEN_OPTIONS}
+          options={PILL_SCREEN_OPTIONS}
         />
         <Stack.Screen
           name="Wearable"
           component={WearableScreen}
-          options={FADE_SCREEN_OPTIONS}
+          options={PILL_SCREEN_OPTIONS}
         />
         <Stack.Screen
           name="CheckInhaler"
           component={CheckInhalerScreen}
-          options={FADE_SCREEN_OPTIONS}
+          options={PILL_SCREEN_OPTIONS}
         />
         <Stack.Screen
           name="Breathwork"
           component={BreathworkScreen}
-          options={FADE_SCREEN_OPTIONS}
+          options={PILL_SCREEN_OPTIONS}
         />
         <Stack.Screen
           name="FaqChat"
           component={FaqChatScreen}
-          options={FADE_SCREEN_OPTIONS}
+          options={PILL_SCREEN_OPTIONS}
         />
         <Stack.Screen name="Profile" component={ProfileScreen} />
         <Stack.Screen name="Caretakers" component={CaretakersScreen} />

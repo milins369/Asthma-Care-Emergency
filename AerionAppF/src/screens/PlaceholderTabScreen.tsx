@@ -28,18 +28,21 @@ import {SideDrawer, type DrawerDestination} from '../components/SideDrawer';
 import {useApp} from '../context/AppContext';
 import type {RootStackParamList} from '../navigation/types';
 import {
-  COLORS,
   RADII,
   SPACING,
   TYPOGRAPHY,
   staggeredEntry,
   zoomPopEntry,
 } from '../theme/theme';
+import {useTheme} from '../theme/ThemeContext';
+import type {ThemeColors} from '../theme/colors';
 import {resolveFirstName} from '../utils/validation';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'PlaceholderTab'>;
 
 export function PlaceholderTabScreen({navigation, route}: Props) {
+  const {colors, isDark} = useTheme();
+  const styles = React.useMemo(() => createStyles(colors, isDark), [colors, isDark]);
   const {tabNumber, title, subtitle} = route.params;
   const {patient, session, signOut} = useApp();
   const {contentTopPadding} = useHeaderMetrics();
@@ -86,7 +89,7 @@ export function PlaceholderTabScreen({navigation, route}: Props) {
       <StatusBar
         translucent
         backgroundColor="transparent"
-        barStyle="dark-content"
+        barStyle={isDark ? 'light-content' : 'dark-content'}
       />
       <DrawerScaleContainer isDrawerOpen={drawerOpen}>
         <ScreenTransitionEntry duration={280} translateYStart={6}>
@@ -97,21 +100,21 @@ export function PlaceholderTabScreen({navigation, route}: Props) {
                   navigation.navigate(homeRoute, {scrollToTopAt: Date.now()})
                 }
                 style={styles.backToDashPill}>
-                <ArrowLeft size={15} color={COLORS.black} />
+                <ArrowLeft size={15} color={colors.black} />
                 <Text style={styles.backToDashText}>Dashboard</Text>
               </AnimatedPressable>
 
               <Animated.View entering={staggeredEntry(0)}>
                 <AmbientSurface
-                  backgroundColor={COLORS.tonalNeutral}
-                  glowColor={COLORS.tonalBlueGlow}
+                  backgroundColor={colors.tonalNeutral}
+                  glowColor={colors.tonalBlueGlow}
                   borderRadius={RADII.squircle}
                   style={styles.stubSurface}>
                   <HeroFloatDepth amplitude={4.5} durationMs={3000}>
                     <Animated.View
                       entering={zoomPopEntry(0)}
                       style={styles.iconCircle}>
-                      <Icon size={28} color={COLORS.black} strokeWidth={1.75} />
+                      <Icon size={28} color={colors.black} strokeWidth={1.75} />
                     </Animated.View>
                   </HeroFloatDepth>
                   <Animated.View
@@ -161,10 +164,10 @@ export function PlaceholderTabScreen({navigation, route}: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (colors: ThemeColors, isDark: boolean) => StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.white,
   },
   safeArea: {
     flex: 1,
@@ -183,12 +186,12 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     paddingHorizontal: SPACING.md,
     borderRadius: RADII.full,
-    backgroundColor: COLORS.tonalNeutral,
+    backgroundColor: colors.tonalNeutral,
     marginBottom: SPACING.xl,
   },
   backToDashText: {
     ...TYPOGRAPHY.label,
-    color: COLORS.black,
+    color: colors.black,
   },
   stubSurface: {
     padding: SPACING.xxl,
@@ -198,13 +201,13 @@ const styles = StyleSheet.create({
     width: 68,
     height: 68,
     borderRadius: 34,
-    backgroundColor: COLORS.white,
+    backgroundColor: colors.white,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: SPACING.md,
   },
   badgePill: {
-    backgroundColor: COLORS.warmAlert,
+    backgroundColor: colors.warmAlert,
     paddingHorizontal: SPACING.md,
     paddingVertical: 5,
     borderRadius: RADII.full,
@@ -212,16 +215,17 @@ const styles = StyleSheet.create({
   },
   badge: {
     ...TYPOGRAPHY.caption,
-    color: COLORS.black,
+    color: colors.black,
   },
   title: {
     ...TYPOGRAPHY.screenHeader,
+    color: colors.textPrimary,
     marginBottom: SPACING.sm,
     textAlign: 'center',
   },
   subtitle: {
     ...TYPOGRAPHY.body,
-    color: COLORS.textSecondary,
+    color: colors.textSecondary,
     textAlign: 'center',
     marginBottom: SPACING.xl,
   },
