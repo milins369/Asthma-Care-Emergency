@@ -3,7 +3,6 @@ import React, {
   useCallback,
   useContext,
   useEffect,
-  useId,
   useMemo,
   useRef,
   useState,
@@ -13,20 +12,16 @@ import {
   Animated,
   Dimensions,
   Easing,
-  Image,
-  SafeAreaView,
   StatusBar,
   StyleSheet,
-  Text,
   View,
   type ImageSourcePropType,
   type StyleProp,
   type ViewStyle,
 } from 'react-native';
-import Svg, {Defs, RadialGradient, Rect, Stop} from 'react-native-svg';
 import {COLORS} from '../theme/colors';
-import {FONT_FAMILIES, TYPOGRAPHY} from '../theme/typography';
-import {BrandWordmark, ThickEmberText} from './BrandWordmark';
+import {FONT_FAMILIES} from '../theme/typography';
+import {AerionAnimatedLogoMark} from './AerionAnimatedLogoMark';
 import {getRecentTapOrigin} from './TransitionOrigin';
 
 export interface SplashThemeColors {
@@ -55,6 +50,8 @@ export interface ReusableSplashScreenProps {
   exitOpacityTo?: number;
   /** Target vertical slide at end of splash exit (default -8). */
   exitTranslateYTo?: number;
+  /** Skip exit fade when handing off directly to `AerionOpeningOverlay` at 100% black. */
+  skipExitFade?: boolean;
   onFinish: () => void;
   testID?: string;
 }
@@ -85,78 +82,13 @@ export function useScreenExit() {
   return useContext(ScreenExitContext);
 }
 
-const INTRO_WORDMARK_WHITE = require('../../assets/aerion_wordmark_white.png');
-const INTRO_WORDMARK_ASPECT = 859 / 218;
 const SPLASH_CURVE = Easing.bezier(0.22, 1, 0.36, 1);
 const EXIT_CURVE = Easing.in(Easing.ease);
 
-const ENTRY_DURATION_MS = 660;
-const ENTRY_SCALE_START = 0.93;
-const DEFAULT_HOLD_UNTIL_MS = 2500;
 const EXIT_DURATION_MS = 220;
-const EXIT_TRANSLATE_Y = -8;
 const SCREEN_IN_DURATION_MS = 380;
 const SCREEN_IN_TRANSLATE_Y = 10;
 const REDUCED_HOLD_MS = 220;
-
-interface RgbTuple {
-  r: number;
-  g: number;
-  b: number;
-}
-
-function parseColorRgb(color: string): RgbTuple | null {
-  const trimmed = color.trim();
-  const hexMatch = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.exec(
-    trimmed,
-  );
-  if (hexMatch) {
-    const hex = hexMatch[1];
-    if (hex.length === 3) {
-      return {
-        r: parseInt(hex[0] + hex[0], 16),
-        g: parseInt(hex[1] + hex[1], 16),
-        b: parseInt(hex[2] + hex[2], 16),
-      };
-    }
-    return {
-      r: parseInt(hex.slice(0, 2), 16),
-      g: parseInt(hex.slice(2, 4), 16),
-      b: parseInt(hex.slice(4, 6), 16),
-    };
-  }
-
-  const rgbMatch =
-    /^rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})(?:\s*,\s*[\d.]+\s*)?\)$/i.exec(
-      trimmed,
-    );
-  if (rgbMatch) {
-    return {
-      r: Math.min(255, Number(rgbMatch[1])),
-      g: Math.min(255, Number(rgbMatch[2])),
-      b: Math.min(255, Number(rgbMatch[3])),
-    };
-  }
-  return null;
-}
-
-function isDarkColor(color: string): boolean {
-  const rgb = parseColorRgb(color);
-  if (!rgb) {
-    return false;
-  }
-  const luminance = (0.299 * rgb.r + 0.587 * rgb.g + 0.114 * rgb.b) / 255;
-  return luminance < 0.5;
-}
-
-function colorWithAlpha(color: string, alpha: number): string {
-  const clamped = Math.max(0, Math.min(1, alpha));
-  const rgb = parseColorRgb(color);
-  if (!rgb) {
-    return color;
-  }
-  return `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, ${clamped})`;
-}
 
 /**
  * Reusable minimal splash screen adapting dynamically to any logo, title,
@@ -168,32 +100,20 @@ function colorWithAlpha(color: string, alpha: number): string {
  * - 2500ms – 2720ms: Exits cleanly (opacity 1 -> 0, translateY 0 -> -8) -> triggers onFinish
  */
 export function ReusableSplashScreen({
-  logo,
   title,
-  holdDuration = 2380,
-  logoSize = 84,
+  holdDuration = 1650,
+  logoSize = 196,
   exitOpacityTo = 0,
+  skipExitFade = false,
   onFinish,
   testID = 'reusable-splash-screen',
 }: ReusableSplashScreenProps) {
   const containerOpacity = useRef(new Animated.Value(1)).current;
-  const lineOpacity = useRef(new Animated.Value(0)).current;
-  const lineScaleY = useRef(new Animated.Value(0.1)).current;
-
-  const leftX = useRef(new Animated.Value(-135)).current;
-  const leftScale = useRef(new Animated.Value(1.52)).current;
-  const leftOpacity = useRef(new Animated.Value(0)).current;
-  const leftGhost1X = useRef(new Animated.Value(-195)).current;
-  const leftGhost2X = useRef(new Animated.Value(-245)).current;
-  const ghostOpacity = useRef(new Animated.Value(0)).current;
-
-  const rightX = useRef(new Animated.Value(135)).current;
-  const rightScale = useRef(new Animated.Value(1.42)).current;
-  const rightOpacity = useRef(new Animated.Value(0)).current;
-  const rightGhost1X = useRef(new Animated.Value(195)).current;
-  const rightGhost2X = useRef(new Animated.Value(245)).current;
-
-  const lockupScale = useRef(new Animated.Value(1.04)).current;
+  const legProgress = useRef(new Animated.Value(0)).current;
+  const inhalerProgress = useRef(new Animated.Value(0)).current;
+  const pumpProgress = useRef(new Animated.Value(0)).current;
+  const puffProgress = useRef(new Animated.Value(0)).current;
+  const cloudProgress = useRef(new Animated.Value(0)).current;
 
   const onFinishRef = useRef(onFinish);
   onFinishRef.current = onFinish;
@@ -214,159 +134,116 @@ export function ReusableSplashScreen({
       onFinishRef.current();
     };
 
-    const run = async () => {
-      let reduced = false;
-      try {
-        reduced = Boolean(await AccessibilityInfo.isReduceMotionEnabled());
-      } catch {
-        reduced = false;
+    const fluidEase = Easing.bezier(0.16, 1, 0.3, 1);
+    const pressDownEase = Easing.bezier(0.32, 0, 0.2, 1);
+
+    // Strictly sequential choreography (starts immediately on frame 0):
+    // 1. Half "A" diagonal leg sweeps in cleanly (0–260ms)
+    // 2. Inhaler barrel + blue cap + crossbar settle smoothly (260–560ms)
+    // 3. Canister cap presses DOWN cleanly (560–720ms)
+    // 4. ONLY AFTER trigger hits bottom (720ms): aerosol mist sprays left (720–1060ms) while cap rebounds (720–940ms)
+    // 5. ONLY AFTER spray finishes (1060ms): white cloud blooms smoothly behind (1060–1400ms)
+    // -> As soon as cloud reaches full bloom, closing morph starts immediately!
+    seqAnim = Animated.parallel([
+      Animated.timing(legProgress, {
+        toValue: 1,
+        duration: 260,
+        easing: fluidEase,
+        useNativeDriver: true,
+      }),
+      Animated.sequence([
+        Animated.delay(260),
+        Animated.timing(inhalerProgress, {
+          toValue: 1,
+          duration: 300,
+          easing: fluidEase,
+          useNativeDriver: true,
+        }),
+      ]),
+      Animated.sequence([
+        Animated.delay(560),
+        Animated.timing(pumpProgress, {
+          toValue: 1,
+          duration: 160,
+          easing: pressDownEase,
+          useNativeDriver: true,
+        }),
+        Animated.timing(pumpProgress, {
+          toValue: 0,
+          duration: 220,
+          easing: fluidEase,
+          useNativeDriver: true,
+        }),
+      ]),
+      Animated.sequence([
+        Animated.delay(720),
+        Animated.timing(puffProgress, {
+          toValue: 1,
+          duration: 340,
+          easing: fluidEase,
+          useNativeDriver: true,
+        }),
+      ]),
+      Animated.sequence([
+        Animated.delay(1060),
+        Animated.timing(cloudProgress, {
+          toValue: 1,
+          duration: 340,
+          easing: fluidEase,
+          useNativeDriver: true,
+        }),
+      ]),
+    ]);
+    seqAnim.start(({finished}) => {
+      if (finished && mounted && skipExitFade) {
+        if (holdTimer) {
+          clearTimeout(holdTimer);
+          holdTimer = null;
+        }
+        completeSplash();
       }
+    });
+
+    holdTimer = setTimeout(() => {
       if (!mounted) {
         return;
       }
-      if (reduced) {
-        leftX.setValue(0);
-        leftScale.setValue(1);
-        leftOpacity.setValue(1);
-        rightX.setValue(0);
-        rightScale.setValue(1);
-        rightOpacity.setValue(1);
-        lockupScale.setValue(1);
-        holdTimer = setTimeout(completeSplash, REDUCED_HOLD_MS);
+      if (skipExitFade) {
+        completeSplash();
         return;
       }
+      exitAnim = Animated.timing(containerOpacity, {
+        toValue: exitOpacityTo,
+        duration: EXIT_DURATION_MS,
+        easing: EXIT_CURVE,
+        useNativeDriver: true,
+      });
+      exitAnim.start(({finished}) => {
+        if (finished) {
+          completeSplash();
+        }
+      });
+      safetyTimer = setTimeout(completeSplash, EXIT_DURATION_MS + 60);
+    }, Math.max(1200, holdDuration));
 
-      const introEase = Easing.bezier(0.18, 0.92, 0.24, 1);
-
-      seqAnim = Animated.parallel([
-        // Center vertical white glint line appears briefly then dissolves cleanly
-        Animated.sequence([
-          Animated.parallel([
-            Animated.timing(lineOpacity, {
-              toValue: 0.88,
-              duration: 190,
-              easing: Easing.out(Easing.ease),
-              useNativeDriver: true,
-            }),
-            Animated.timing(lineScaleY, {
-              toValue: 1,
-              duration: 380,
-              easing: introEase,
-              useNativeDriver: true,
-            }),
-          ]),
-          Animated.delay(360),
-          Animated.timing(lineOpacity, {
-            toValue: 0,
-            duration: 280,
-            easing: Easing.in(Easing.ease),
-            useNativeDriver: true,
-          }),
-        ]),
-        // Monochrome white ghost trail pulse (zero color burst!)
-        Animated.sequence([
-          Animated.timing(ghostOpacity, {
-            toValue: 1,
-            duration: 220,
-            useNativeDriver: true,
-          }),
-          Animated.delay(260),
-          Animated.timing(ghostOpacity, {
-            toValue: 0,
-            duration: 460,
-            easing: Easing.out(Easing.cubic),
-            useNativeDriver: true,
-          }),
-        ]),
-        // Left logo glides in to center lockup
-        Animated.timing(leftOpacity, {
-          toValue: 1,
-          duration: 340,
-          useNativeDriver: true,
-        }),
-        Animated.timing(leftX, {
-          toValue: 0,
-          duration: 980,
-          easing: introEase,
-          useNativeDriver: true,
-        }),
-        Animated.timing(leftScale, {
-          toValue: 1,
-          duration: 1020,
-          easing: introEase,
-          useNativeDriver: true,
-        }),
-        Animated.timing(leftGhost1X, {
-          toValue: 0,
-          duration: 1020,
-          easing: introEase,
-          useNativeDriver: true,
-        }),
-        Animated.timing(leftGhost2X, {
-          toValue: 0,
-          duration: 1090,
-          easing: introEase,
-          useNativeDriver: true,
-        }),
-        // Right wordmark glides in to center lockup
-        Animated.timing(rightOpacity, {
-          toValue: 1,
-          duration: 360,
-          useNativeDriver: true,
-        }),
-        Animated.timing(rightX, {
-          toValue: 0,
-          duration: 980,
-          easing: introEase,
-          useNativeDriver: true,
-        }),
-        Animated.timing(rightScale, {
-          toValue: 1,
-          duration: 1020,
-          easing: introEase,
-          useNativeDriver: true,
-        }),
-        Animated.timing(rightGhost1X, {
-          toValue: 0,
-          duration: 1020,
-          easing: introEase,
-          useNativeDriver: true,
-        }),
-        Animated.timing(rightGhost2X, {
-          toValue: 0,
-          duration: 1090,
-          easing: introEase,
-          useNativeDriver: true,
-        }),
-        Animated.timing(lockupScale, {
-          toValue: 1,
-          duration: 1180,
-          easing: introEase,
-          useNativeDriver: true,
-        }),
-      ]);
-      seqAnim.start();
-
-      holdTimer = setTimeout(() => {
-        if (!mounted) {
+    AccessibilityInfo.isReduceMotionEnabled()
+      .then(enabled => {
+        if (!mounted || !enabled) {
           return;
         }
-        exitAnim = Animated.timing(containerOpacity, {
-          toValue: exitOpacityTo,
-          duration: 280,
-          easing: EXIT_CURVE,
-          useNativeDriver: true,
-        });
-        exitAnim.start(({finished}) => {
-          if (finished) {
-            completeSplash();
-          }
-        });
-        safetyTimer = setTimeout(completeSplash, 340);
-      }, Math.max(1500, holdDuration));
-    };
-
-    run();
+        seqAnim?.stop();
+        if (holdTimer) {
+          clearTimeout(holdTimer);
+          holdTimer = null;
+        }
+        legProgress.setValue(1);
+        inhalerProgress.setValue(1);
+        pumpProgress.setValue(0);
+        puffProgress.setValue(0);
+        cloudProgress.setValue(1);
+        holdTimer = setTimeout(completeSplash, REDUCED_HOLD_MS);
+      })
+      .catch(() => {});
 
     return () => {
       mounted = false;
@@ -382,26 +259,16 @@ export function ReusableSplashScreen({
   }, [
     holdDuration,
     exitOpacityTo,
+    skipExitFade,
     containerOpacity,
-    lineOpacity,
-    lineScaleY,
-    leftX,
-    leftScale,
-    leftOpacity,
-    leftGhost1X,
-    leftGhost2X,
-    rightX,
-    rightScale,
-    rightOpacity,
-    rightGhost1X,
-    rightGhost2X,
-    ghostOpacity,
-    lockupScale,
+    legProgress,
+    inhalerProgress,
+    pumpProgress,
+    puffProgress,
+    cloudProgress,
   ]);
 
   const wordmarkText = title.trim().toLowerCase() === 'aerion' ? 'Aerion' : title;
-  const wordH = 38;
-  const wordW = Math.round(wordH * INTRO_WORDMARK_ASPECT);
 
   return (
     <Animated.View
@@ -412,105 +279,20 @@ export function ReusableSplashScreen({
       testID={testID}>
       <StatusBar translucent barStyle="light-content" backgroundColor="#000000" />
 
-      <Animated.View
-        style={[
-          styles.introLockup,
-          {transform: [{scale: lockupScale}]},
-        ]}>
-        {/* Center thin vertical white glint divider */}
-        <Animated.View
-          pointerEvents="none"
-          style={[
-            styles.introDividerLine,
-            {
-              opacity: lineOpacity,
-              transform: [{scaleY: lineScaleY}],
-            },
-          ]}
+      <View
+        style={styles.introLockup}
+        testID="splash-brand-title"
+        accessibilityRole="header"
+        accessibilityLabel={wordmarkText}>
+        <AerionAnimatedLogoMark
+          size={logoSize}
+          legProgress={legProgress}
+          inhalerProgress={inhalerProgress}
+          pumpProgress={pumpProgress}
+          puffProgress={puffProgress}
+          cloudProgress={cloudProgress}
         />
-
-        {/* Left white silhouette logo + pure white depth trails (no color burst) */}
-        <View style={{width: logoSize, height: logoSize, position: 'relative'}}>
-          <Animated.Image
-            source={logo}
-            fadeDuration={0}
-            resizeMode="contain"
-            style={{
-              position: 'absolute',
-              width: logoSize,
-              height: logoSize,
-              opacity: Animated.multiply(ghostOpacity, 0.14),
-              transform: [{translateX: leftGhost2X}, {scale: leftScale}],
-            }}
-          />
-          <Animated.Image
-            source={logo}
-            fadeDuration={0}
-            resizeMode="contain"
-            style={{
-              position: 'absolute',
-              width: logoSize,
-              height: logoSize,
-              opacity: Animated.multiply(ghostOpacity, 0.28),
-              transform: [{translateX: leftGhost1X}, {scale: leftScale}],
-            }}
-          />
-          <Animated.Image
-            source={logo}
-            fadeDuration={0}
-            resizeMode="contain"
-            accessibilityLabel={`${wordmarkText} logo`}
-            style={{
-              width: logoSize,
-              height: logoSize,
-              opacity: leftOpacity,
-              transform: [{translateX: leftX}, {scale: leftScale}],
-            }}
-          />
-        </View>
-
-        {/* Right exact logo-extracted white "Aerion" + pure white depth trails */}
-        <View style={{width: wordW, height: wordH, position: 'relative', justifyContent: 'center'}}>
-          <Animated.Image
-            source={INTRO_WORDMARK_WHITE}
-            fadeDuration={0}
-            resizeMode="contain"
-            style={{
-              position: 'absolute',
-              width: wordW,
-              height: wordH,
-              opacity: Animated.multiply(ghostOpacity, 0.12),
-              transform: [{translateX: rightGhost2X}, {scale: rightScale}],
-            }}
-          />
-          <Animated.Image
-            source={INTRO_WORDMARK_WHITE}
-            fadeDuration={0}
-            resizeMode="contain"
-            style={{
-              position: 'absolute',
-              width: wordW,
-              height: wordH,
-              opacity: Animated.multiply(ghostOpacity, 0.24),
-              transform: [{translateX: rightGhost1X}, {scale: rightScale}],
-            }}
-          />
-          <Animated.Image
-            source={INTRO_WORDMARK_WHITE}
-            fadeDuration={0}
-            resizeMode="contain"
-            testID="splash-brand-title"
-            accessibilityRole="header"
-            accessibilityLabel={wordmarkText}
-            style={{
-              width: wordW,
-              height: wordH,
-              opacity: rightOpacity,
-              transform: [{translateX: rightX}, {scale: rightScale}],
-            }}
-          />
-        </View>
-      </Animated.View>
+      </View>
     </Animated.View>
   );
 }

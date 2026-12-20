@@ -2,6 +2,7 @@ import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import {ArrowRight, ChevronDown, MapPin, RefreshCw} from 'lucide-react-native';
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {
+  Animated as RNAnimated,
   RefreshControl,
   ScrollView,
   StatusBar,
@@ -39,6 +40,8 @@ import {
   useScrollViewportState,
 } from '../components/MotionPrimitives';
 import {DashboardTopBar, useHeaderMetrics} from '../components/ScreenHeaderBar';
+import {DashboardSkeletonOverlay} from '../components/OpeningSkeletonOverlay';
+import {useOpeningTransition} from '../components/OpeningTransitionContext';
 import {ScreenTransitionEntry} from '../components/ReusableSplashScreen';
 import {SideDrawer, type DrawerDestination} from '../components/SideDrawer';
 import {useApp} from '../context/AppContext';
@@ -113,6 +116,8 @@ export function HomeScreen({navigation, route}: Props) {
     switchToDetectedLocation,
   } = useApp();
   const {contentTopPadding} = useHeaderMetrics();
+  const fromSplash = Boolean(route.params?.fromSplash);
+  const openingTransition = useOpeningTransition();
   const reduceMotion = useReducedMotion();
   const {scrollBottom, handleScroll, handleContainerLayout} =
     useScrollViewportState();
@@ -299,6 +304,7 @@ export function HomeScreen({navigation, route}: Props) {
       />
       <DrawerScaleContainer isDrawerOpen={drawerOpen}>
         <ScreenTransitionEntry
+          skip={fromSplash}
           duration={TRANSITION_MOTION.screenInDurationMs}
           translateYStart={8}
           scaleStart={0.99}>
@@ -322,9 +328,26 @@ export function HomeScreen({navigation, route}: Props) {
                   tintColor={COLORS.black}
                 />
               }>
+              <RNAnimated.View
+                style={
+                  fromSplash && openingTransition.isOverlayActive
+                    ? {
+                        opacity: openingTransition.contentRevealAnim,
+                        transform: [
+                          {
+                            translateY:
+                              openingTransition.contentRevealAnim.interpolate({
+                                inputRange: [0, 1],
+                                outputRange: [10, 0],
+                              }),
+                          },
+                        ],
+                      }
+                    : undefined
+                }>
               {/* One UI Open Editorial Hero Greeting */}
               <Animated.View
-                entering={staggeredEntry(0)}
+                entering={fromSplash ? undefined : staggeredEntry(0)}
                 style={styles.greetingSection}>
                 <HeroGreeting
                   firstName={resolveFirstName(patient) || 'there'}
@@ -513,9 +536,23 @@ export function HomeScreen({navigation, route}: Props) {
                   ])}
                 />
               </ScrollRevealView>
+              </RNAnimated.View>
             </ScrollView>
 
             {/* Floating Frosted Glass Dock + Elevated Swipe-Up SOS */}
+            <DashboardSkeletonOverlay
+              visible={
+                fromSplash &&
+                (openingTransition.isOverlayActive ||
+                  (isBusyRefreshing &&
+                    !currentAqi &&
+                    !aqiError &&
+                    !locationError))
+              }
+              topPadding={contentTopPadding}
+              variant="patient"
+            />
+
             <CustomBottomBar
               activeTab="Home"
               onSelectTab={handleBottomTab}

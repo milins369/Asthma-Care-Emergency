@@ -1,6 +1,7 @@
 import {ChevronUp, Phone, ShieldAlert, X} from 'lucide-react-native';
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
 import {
+  Animated as RNAnimated,
   Dimensions,
   Linking,
   Platform,
@@ -53,6 +54,7 @@ import {
 } from './BottomDockIcons';
 import {FrostedGlassLayer} from './FrostedGlassOverlay';
 import {PopBadge} from './MotionPrimitives';
+import {useOpeningTransition} from './OpeningTransitionContext';
 import {PrimaryButton} from './PrimaryButton';
 import {AnimatedPopupModal} from './TransitionModal';
 
@@ -83,6 +85,10 @@ export function CustomBottomBar({
   patientName = 'Patient',
 }: CustomBottomBarProps) {
   const reduceMotion = useReducedMotion();
+  const openingTransition = useOpeningTransition();
+  const sosAnchorRef = useRef<View | null>(null);
+  const prevMorphModeRef = useRef(openingTransition.mode);
+
   const [confirmModalVisible, setConfirmModalVisible] = useState(false);
   const [emergencyActive, setEmergencyActive] = useState(false);
   const [tapHintVisible, setTapHintVisible] = useState(false);
@@ -91,6 +97,28 @@ export function CustomBottomBar({
   const isDragging = useSharedValue(0);
   const crossedThreshold = useSharedValue(false);
   const idlePulse = useSharedValue(0);
+  const sosArrivalScale = useSharedValue(1);
+
+  const measureSosAnchor = () => {
+    if (!openingTransition.hasProvider || !sosAnchorRef.current) {
+      return;
+    }
+    openingTransition.measureOverlayRelative(
+      cb => sosAnchorRef.current?.measureInWindow?.(cb),
+      rect => openingTransition.registerSosTarget(rect),
+    );
+  };
+
+  useEffect(() => {
+    const prevMode = prevMorphModeRef.current;
+    prevMorphModeRef.current = openingTransition.mode;
+    if (prevMode === 'home' && openingTransition.mode === 'done' && !reduceMotion) {
+      sosArrivalScale.value = withSequence(
+        withTiming(1.09, {duration: 170, easing: Easing.out(Easing.quad)}),
+        withSpring(1, MOTION.elasticDockSpring),
+      );
+    }
+  }, [openingTransition.mode, reduceMotion, sosArrivalScale]);
 
   useEffect(() => {
     if (reduceMotion) {
@@ -181,7 +209,10 @@ export function CustomBottomBar({
     );
 
     return {
-      transform: [{translateY: dragY.value}, {scale}],
+      transform: [
+        {translateY: dragY.value},
+        {scale: scale * sosArrivalScale.value},
+      ],
       backgroundColor,
     };
   });
@@ -352,7 +383,25 @@ export function CustomBottomBar({
       <View style={styles.dockAnchor} pointerEvents="box-none">
         <View style={styles.floatingDock}>
           <FrostedGlassLayer blurRadius={38} veilOpacity={0.56} />
-          <View style={styles.sideGroup}>
+          <RNAnimated.View
+            style={[
+              styles.sideGroup,
+              openingTransition.isOverlayActive &&
+              openingTransition.mode === 'home'
+                ? {
+                    opacity: openingTransition.contentRevealAnim,
+                    transform: [
+                      {
+                        translateY:
+                          openingTransition.contentRevealAnim.interpolate({
+                            inputRange: [0, 1],
+                            outputRange: [8, 0],
+                          }),
+                      },
+                    ],
+                  }
+                : undefined,
+            ]}>
             {renderTab(
               'Medications',
               'Reminders',
@@ -365,11 +414,29 @@ export function CustomBottomBar({
               SmartwatchVitalsDockIcon,
               'bottom-tab-2',
             )}
-          </View>
+          </RNAnimated.View>
 
           <View style={styles.centerGap} />
 
-          <View style={styles.sideGroup}>
+          <RNAnimated.View
+            style={[
+              styles.sideGroup,
+              openingTransition.isOverlayActive &&
+              openingTransition.mode === 'home'
+                ? {
+                    opacity: openingTransition.contentRevealAnim,
+                    transform: [
+                      {
+                        translateY:
+                          openingTransition.contentRevealAnim.interpolate({
+                            inputRange: [0, 1],
+                            outputRange: [8, 0],
+                          }),
+                      },
+                    ],
+                  }
+                : undefined,
+            ]}>
             {renderTab(
               'Tab3',
               'Breathwork',
@@ -377,7 +444,7 @@ export function CustomBottomBar({
               'bottom-tab-3',
             )}
             {renderTab('Tab4', 'FAQs', ChatbotDockIcon, 'bottom-tab-4')}
-          </View>
+          </RNAnimated.View>
         </View>
 
         {/* Elevated Circular Swipe-Up SOS Orb (Black at rest -> Red on swipe) */}
@@ -396,15 +463,29 @@ export function CustomBottomBar({
           />
 
           <GestureDetector gesture={panGesture}>
-            <Animated.View
-              testID="sos-swipe-button"
-              style={[styles.sosOrb, sosThumbAnimatedStyle]}
-              accessibilityRole="button"
-              accessibilityLabel="Swipe up SOS emergency button">
-              <Animated.Text style={[styles.sosText, sosTextAnimatedStyle]}>
-                SOS
-              </Animated.Text>
-            </Animated.View>
+            <View
+              ref={sosAnchorRef}
+              collapsable={false}
+              onLayout={measureSosAnchor}>
+              <Animated.View
+                testID="sos-swipe-button"
+                style={[styles.sosOrb, sosThumbAnimatedStyle]}
+                accessibilityRole="button"
+                accessibilityLabel="Swipe up SOS emergency button">
+                <RNAnimated.View
+                  style={
+                    openingTransition.isOverlayActive &&
+                    openingTransition.mode === 'home' &&
+                    openingTransition.includeSos
+                      ? {opacity: openingTransition.sosRevealAnim}
+                      : undefined
+                  }>
+                  <Animated.Text style={[styles.sosText, sosTextAnimatedStyle]}>
+                    SOS
+                  </Animated.Text>
+                </RNAnimated.View>
+              </Animated.View>
+            </View>
           </GestureDetector>
         </View>
       </View>

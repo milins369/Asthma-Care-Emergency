@@ -9,6 +9,7 @@ import {
 } from 'lucide-react-native';
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import {
+  Animated as RNAnimated,
   AppState,
   Linking,
   RefreshControl,
@@ -42,6 +43,8 @@ import {
   type CaretakerTabKey,
 } from '../components/CaretakerBottomBar';
 import {DashboardTopBar, useHeaderMetrics} from '../components/ScreenHeaderBar';
+import {DashboardSkeletonOverlay} from '../components/OpeningSkeletonOverlay';
+import {useOpeningTransition} from '../components/OpeningTransitionContext';
 import {HeroGreeting} from '../components/HeroGreeting';
 import {
   ScrollRevealView,
@@ -77,6 +80,8 @@ type Props = NativeStackScreenProps<RootStackParamList, 'CaretakerHome'>;
 export function CaretakerHomeScreen({navigation, route}: Props) {
   const {patient, session, signOut, refreshPatient} = useApp();
   const {contentTopPadding} = useHeaderMetrics();
+  const fromSplash = Boolean(route.params?.fromSplash);
+  const openingTransition = useOpeningTransition();
   const reduceMotion = useReducedMotion();
   const {scrollBottom, handleScroll, handleContainerLayout} =
     useScrollViewportState();
@@ -281,6 +286,7 @@ export function CaretakerHomeScreen({navigation, route}: Props) {
       />
       <DrawerScaleContainer isDrawerOpen={drawerOpen}>
         <ScreenTransitionEntry
+          skip={fromSplash}
           duration={TRANSITION_MOTION.screenInDurationMs}
           translateYStart={8}
           scaleStart={0.99}>
@@ -304,8 +310,25 @@ export function CaretakerHomeScreen({navigation, route}: Props) {
                   tintColor={COLORS.black}
                 />
               }>
+              <RNAnimated.View
+                style={
+                  fromSplash && openingTransition.isOverlayActive
+                    ? {
+                        opacity: openingTransition.contentRevealAnim,
+                        transform: [
+                          {
+                            translateY:
+                              openingTransition.contentRevealAnim.interpolate({
+                                inputRange: [0, 1],
+                                outputRange: [10, 0],
+                              }),
+                          },
+                        ],
+                      }
+                    : undefined
+                }>
               <Animated.View
-                entering={staggeredEntry(0)}
+                entering={fromSplash ? undefined : staggeredEntry(0)}
                 style={styles.greetingSection}>
                 <HeroGreeting
                   firstName={caretakerFirstName}
@@ -468,7 +491,18 @@ export function CaretakerHomeScreen({navigation, route}: Props) {
                   attributions={patientAqi?.attributions ?? []}
                 />
               </ScrollRevealView>
+              </RNAnimated.View>
             </ScrollView>
+
+            <DashboardSkeletonOverlay
+              visible={
+                fromSplash &&
+                (openingTransition.isOverlayActive ||
+                  (loadingAqi && !patientAqi && !patientAqiError))
+              }
+              topPadding={contentTopPadding}
+              variant="caretaker"
+            />
 
             <CaretakerBottomBar
               activeTab="Dashboard"

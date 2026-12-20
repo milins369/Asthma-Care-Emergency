@@ -2,7 +2,9 @@ import React, {useEffect} from 'react';
 import {StyleSheet} from 'react-native';
 import {GestureHandlerRootView} from 'react-native-gesture-handler';
 import {SafeAreaProvider} from 'react-native-safe-area-context';
+import {AerionOpeningOverlay} from './src/components/AerionOpeningOverlay';
 import {LocationPermissionGate} from './src/components/LocationPermissionGate';
+import {OpeningTransitionProvider} from './src/components/OpeningTransitionContext';
 import {AppProvider} from './src/context/AppContext';
 import {AppNavigator} from './src/navigation/AppNavigator';
 import {registerAlarmForegroundHandler} from './src/services/alarmService';
@@ -17,9 +19,12 @@ export function App(): React.JSX.Element {
     <GestureHandlerRootView style={styles.root}>
       <SafeAreaProvider>
         <AppProvider>
-          <LocationPermissionGate>
-            <AppNavigator />
-          </LocationPermissionGate>
+          <OpeningTransitionProvider>
+            <LocationPermissionGate>
+              <AppNavigator />
+            </LocationPermissionGate>
+            <AerionOpeningOverlay />
+          </OpeningTransitionProvider>
         </AppProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>

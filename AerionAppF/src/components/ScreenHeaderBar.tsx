@@ -1,6 +1,13 @@
 import {ArrowLeft, Menu} from 'lucide-react-native';
-import React, {useContext, useId} from 'react';
-import {Platform, StatusBar, StyleSheet, Text, View} from 'react-native';
+import React, {useContext, useId, useRef} from 'react';
+import {
+  Animated,
+  Platform,
+  StatusBar,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import {SafeAreaInsetsContext} from 'react-native-safe-area-context';
 import Svg, {
   Defs,
@@ -14,6 +21,7 @@ import {AnimatedPressable} from './AnimatedPressable';
 import {AppLogo} from './AppLogo';
 import {BrandWordmark} from './BrandWordmark';
 import {NativeBackdropBlur} from './NativeBackdropBlur';
+import {useOpeningTransition} from './OpeningTransitionContext';
 import {useScreenExit} from './ReusableSplashScreen';
 
 const HEADER_CONTENT_HEIGHT = 66;
@@ -133,6 +141,25 @@ export function DashboardTopBar({
   onMenuPress,
   onBrandPress,
 }: DashboardTopBarProps) {
+  const openingTransition = useOpeningTransition();
+  const logoAnchorRef = useRef<View | null>(null);
+
+  const measureHeaderLogo = () => {
+    if (!openingTransition.hasProvider || !logoAnchorRef.current) {
+      return;
+    }
+    openingTransition.measureOverlayRelative(
+      cb => logoAnchorRef.current?.measureInWindow?.(cb),
+      rect => openingTransition.registerHeaderLogoTarget(rect),
+    );
+  };
+
+  const isMorphingHome =
+    openingTransition.isOverlayActive && openingTransition.mode === 'home';
+  const revealOpacity = isMorphingHome
+    ? openingTransition.contentRevealAnim
+    : 1;
+
   return (
     <GlassHeaderShell>
       <View style={styles.dashboardRow}>
@@ -145,30 +172,39 @@ export function DashboardTopBar({
           accessibilityRole={onBrandPress ? 'button' : undefined}
           accessibilityLabel="Go to Dashboard top"
           testID="dashboard-brand-button">
-          <AppLogo
-            size={36}
-            borderWidth={1.5}
-            borderColor={COLORS.primaryAccent}
-          />
-          <BrandWordmark
-            inline
-            size={26}
-            lineHeight={31}
-          />
+          <View
+            ref={logoAnchorRef}
+            collapsable={false}
+            onLayout={measureHeaderLogo}>
+            <AppLogo
+              size={36}
+              borderWidth={1.5}
+              borderColor={COLORS.primaryAccent}
+            />
+          </View>
+          <Animated.View style={{opacity: revealOpacity}}>
+            <BrandWordmark
+              inline
+              size={26}
+              lineHeight={31}
+            />
+          </Animated.View>
         </AnimatedPressable>
 
-        <AnimatedPressable
-          captureOrigin={false}
-          onPress={onMenuPress}
-          scaleTo={0.9}
-          hoverScaleTo={1.06}
-          style={styles.glassCircleButton}
-          hitSlop={{top: 10, bottom: 10, left: 10, right: 10}}
-          accessibilityRole="button"
-          accessibilityLabel="Open navigation drawer"
-          testID="hamburger-menu-button">
-          <Menu size={22} color={COLORS.black} strokeWidth={2} />
-        </AnimatedPressable>
+        <Animated.View style={{opacity: revealOpacity}}>
+          <AnimatedPressable
+            captureOrigin={false}
+            onPress={onMenuPress}
+            scaleTo={0.9}
+            hoverScaleTo={1.06}
+            style={styles.glassCircleButton}
+            hitSlop={{top: 10, bottom: 10, left: 10, right: 10}}
+            accessibilityRole="button"
+            accessibilityLabel="Open navigation drawer"
+            testID="hamburger-menu-button">
+            <Menu size={22} color={COLORS.black} strokeWidth={2} />
+          </AnimatedPressable>
+        </Animated.View>
       </View>
     </GlassHeaderShell>
   );
