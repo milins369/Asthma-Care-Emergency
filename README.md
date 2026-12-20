@@ -146,20 +146,6 @@ cloudflared tunnel --no-autoupdate --url http://127.0.0.1:8020
 | `POST` | `/report/generate` | Generate EN report + 1:1 Hindi translation (24h cooldown) |
 | `POST` | `/report/ensure-hindi/{patient_id}` | Translate a cached report completely into Hindi |
 
----
-
-## Standalone Bedrock Report Service (`main.py`)
-
-To run the standalone Amazon Bedrock historical report endpoint separately:
-
-```powershell
-pip install -r requirements.txt
-uvicorn main:app --host 127.0.0.1 --port 8000 --reload
-```
-
-Send `POST /reports/complete` with header `x-api-key: <REPORT_API_KEY>` and body `{"patient_id": "123456"}`.
-
----
 
 ## Mobile App Setup (`AerionAppF`)
 
@@ -188,18 +174,6 @@ cd AerionAppF\android
 ```
 
 Output APK: `AerionAppF\android\app\build\outputs\apk\release\app-release.apk`
-
----
-
-## Security & Production Checklist
-
-- **Never commit secrets or patient data:** `.env`, `data/`, `models/`, `*.db`, `*.keystore`, `*.apk`, session transcripts (`aerion_*_session-*.json`), and local venvs are excluded in [`.gitignore`](.gitignore).
-- **Restrict Firebase client key:** Restrict the public Web API key in Google Cloud Console to Android package `com.aerion` + SHA-1 and approved web origins.
-- **Tighten Firestore rules before public launch:** Move caregiver lookup/writes behind a verified server endpoint (e.g., Cloudflare Worker) and restrict `patients/{authUid}` updates to `request.auth.uid == authUid` in [`AerionAppF/firestore.rules`](AerionAppF/firestore.rules).
-- **Release signing:** Replace the template `debug.keystore` signing config in `AerionAppF/android/app/build.gradle` with a private upload keystore stored outside git before publishing to Google Play.
-- **API hardening:** Configure `AERION_CORS_ORIGINS`, add authenticated bearer/API-key enforcement on backend routes, and run the Docker container as a non-root user for public production deployments.
-
----
 
 ## Creators
 
