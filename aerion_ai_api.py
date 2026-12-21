@@ -55,6 +55,41 @@ def _load_dotenv_file(env_path: Optional[Path] = None) -> None:
 
 _load_dotenv_file()
 
+
+def _bootstrap_aws_credentials_from_env() -> None:
+    """Materialize the `asthma-agent-dev` shared profile from env vars inside containers."""
+    key_id = os.getenv("ASTHMA_AWS_ACCESS_KEY_ID", "").strip()
+    secret = os.getenv("ASTHMA_AWS_SECRET_ACCESS_KEY", "").strip()
+    if not (key_id and secret):
+        return
+    try:
+        creds_path = Path(
+            os.getenv("AWS_SHARED_CREDENTIALS_FILE", str(Path.home() / ".aws" / "credentials"))
+        )
+        existing = creds_path.read_text(encoding="utf-8", errors="ignore") if creds_path.is_file() else ""
+        if "[asthma-agent-dev]" in existing:
+            return
+        creds_path.parent.mkdir(parents=True, exist_ok=True)
+        block = (
+            "[asthma-agent-dev]\n"
+            f"aws_access_key_id = {key_id}\n"
+            f"aws_secret_access_key = {secret}\n"
+        )
+        token = os.getenv("ASTHMA_AWS_SESSION_TOKEN", "").strip()
+        if token:
+            block += f"aws_session_token = {token}\n"
+        content = (existing.rstrip() + "\n\n" + block) if existing.strip() else block
+        creds_path.write_text(content, encoding="utf-8")
+        try:
+            os.chmod(creds_path, 0o600)
+        except Exception:
+            pass
+    except Exception:
+        pass
+
+
+_bootstrap_aws_credentials_from_env()
+
 import boto3
 import numpy as np
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
