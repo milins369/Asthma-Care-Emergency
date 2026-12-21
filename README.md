@@ -10,7 +10,7 @@
   <a href="https://aerion-asthma.aerion-live-2026.workers.dev">
     <img src="https://img.shields.io/badge/Live%20Website-Visit%20Aerion-5B9BD5?style=for-the-badge&logo=cloudflare&logoColor=white" alt="Live Website" />
   </a>
-  <a href="https://stores-pottery-finished-mtv.trycloudflare.com/Aerion-release.apk">
+  <a href="https://github.com/milins369/Asthma-Care-Emergency/releases/latest/download/Aerion-release.apk">
     <img src="https://img.shields.io/badge/Download-Android%20APK-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Download Android APK" />
   </a>
   <a href="https://github.com/NevilPatel-31/Aerion-web-download">
@@ -36,7 +36,7 @@
 | Resource | Link |
 | --- | --- |
 | **Live Website** | [aerion-asthma.aerion-live-2026.workers.dev](https://aerion-asthma.aerion-live-2026.workers.dev) |
-| **Android App (APK Download)** | [Download Aerion Release APK](https://stores-pottery-finished-mtv.trycloudflare.com/Aerion-release.apk) |
+| **Android App (APK Download)** | [Download Aerion Release APK](https://github.com/milins369/Asthma-Care-Emergency/releases/latest/download/Aerion-release.apk) |
 | **Website Repository** | [NevilPatel-31/Aerion-web-download](https://github.com/NevilPatel-31/Aerion-web-download) |
 
 ---
@@ -125,7 +125,7 @@ flowchart LR
 
 ## How to Install the Android App
 
-1. Open the [**Aerion APK Download Link**](https://stores-pottery-finished-mtv.trycloudflare.com/Aerion-release.apk) on your Android device (or visit the [official download website](https://aerion-asthma.aerion-live-2026.workers.dev)).
+1. Open the [**Aerion APK Download Link**](https://github.com/milins369/Asthma-Care-Emergency/releases/latest/download/Aerion-release.apk) on your Android device (or visit the [official download website](https://aerion-asthma.aerion-live-2026.workers.dev)).
 2. Allow **Install unknown apps** if prompted by Android.
 3. Launch **Aerion**, grant approximate foreground location access for local AQI alerts, and sign up as a **Patient** or link with a **Patient Link Code** as a **Caregiver**.
 
