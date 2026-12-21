@@ -45,6 +45,8 @@
 
 Managing asthma means juggling shifting air quality, daily inhalers, nighttime symptoms, unexpected triggers, and emergency readiness — often spread across disconnected apps.
 
+Winter brings cold air, seasonal infections, and changing air quality, which can trigger asthma symptoms and make breathing more difficult. Aerion aims to tackle these challenges through AI-powered asthma assistance, medication reminders, wearable monitoring, breathing exercise tracking, and personalized health reports. Built using AWS services, Aerion helps people stay informed, monitor their health, and manage asthma more proactively throughout the winter season.
+
 **Aerion** brings everything together in one calm, fast, portrait-first mobile companion designed for **both patients and their caregivers**, supporting **English and Hindi (`हिंदी`)** and featuring a balanced **Light & Dark Mode** experience.
 
 ---
